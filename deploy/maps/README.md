@@ -38,7 +38,8 @@ tiles.
    ```sh
    for p in assets/styles/colorful-dark/style.json assets/styles/colorful/style.json \
             assets/sprites/base@2x.json assets/glyphs/noto_sans_regular/0-255.pbf \
-            tiles/osm/11/490/828 tiles/landcover-vectors/10/245/414; do
+            tiles/osm/11/490/828 tiles/landcover-vectors/10/245/414 \
+            tiles/osm-vector/11/490/828 tiles/landcover-vector/10/245/414; do
      curl -s -o /dev/null -w "%{http_code} $p\n" "https://louisiana911.com/basemap/$p"
    done
    ```
