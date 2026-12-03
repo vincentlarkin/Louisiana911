@@ -44,12 +44,28 @@ mv -f "$INCOMING/osm.versatiles" "$DATA_DIR/osm.versatiles"
 mv -f "$INCOMING/landcover-vectors.versatiles" "$DATA_DIR/landcover-vectors.versatiles"
 log "installed osm=$osm_bytes bytes, landcover=$landcover_bytes bytes"
 
+# Tile set names config.yaml serves. A style asking for any other name would
+# get 404s for every tile, so it is not installed.
+SERVED_TILES="osm osm-vector landcover-vectors landcover-vector"
+styles_tiles_served() {
+  names=$(grep -o 'tiles\.versatiles\.org/tiles/[A-Za-z0-9_-]*/' "$1" | cut -d/ -f3 | sort -u)
+  [ -n "$names" ] || return 1
+  for name in $names; do
+    case " $SERVED_TILES " in
+      *" $name "*) ;;
+      *) log "style $(basename "$(dirname "$1")") asks for tiles/$name, which this server does not serve"; return 1 ;;
+    esac
+  done
+}
+
 # The Colorful styles the site requests. Their tile, font and sprite URLs
 # point at tiles.versatiles.org; the site rewrites those to this server.
 for style in colorful colorful-dark; do
   target="$DATA_DIR/static/assets/styles/$style"
   mkdir -p "$target"
-  if curl -sf -o "$target/style.json.new" "https://tiles.versatiles.org/assets/styles/$style/style.json"       && grep -q '"layers"' "$target/style.json.new"; then
+  if curl -sf -o "$target/style.json.new" "https://tiles.versatiles.org/assets/styles/$style/style.json" \
+      && grep -q '"layers"' "$target/style.json.new" \
+      && styles_tiles_served "$target/style.json.new"; then
     mv -f "$target/style.json.new" "$target/style.json"
     log "updated style $style"
   else

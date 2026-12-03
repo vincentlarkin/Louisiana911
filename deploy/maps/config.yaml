@@ -19,11 +19,18 @@ extra_response_headers:
   Timing-Allow-Origin: "https://louisiana911.com"
 
 tiles:
-  # Names must stay "osm" and "landcover-vectors": the Colorful styles request
-  # /tiles/osm/... and /tiles/landcover-vectors/....
+  # The Colorful styles request these names. Upstream renamed them in
+  # December 2026 (osm -> osm-vector, landcover-vectors -> landcover-vector);
+  # both spellings are served so cached old styles and the Android app's
+  # built-in map keep working. update-map-tiles.sh refuses a style that asks
+  # for any other name.
   - name: osm
     src: "/data/osm.versatiles"
+  - name: osm-vector
+    src: "/data/osm.versatiles"
   - name: landcover-vectors
+    src: "/data/landcover-vectors.versatiles"
+  - name: landcover-vector
     src: "/data/landcover-vectors.versatiles"
 
 static:
