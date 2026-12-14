@@ -1562,8 +1562,9 @@ def _serve_preview_image(path: str, signature: str, render):
     complete = True
     if data is None:
         if not SHARE_IMAGE_RENDER_SLOTS.acquire(timeout=10):
-            busy = redirect('/og.png', code=302)
+            busy = app.response_class('', status=503)
             busy.headers['Cache-Control'] = 'no-store'
+            busy.headers['Retry-After'] = '5'
             return busy
         try:
             data = _read_share_image_cache(path)
