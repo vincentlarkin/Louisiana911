@@ -3,12 +3,42 @@
 from __future__ import annotations
 
 import re
+import ssl
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
+from urllib3.util.ssl_ import create_urllib3_context
 
 
-BASE_URL = "https://ias.ecc.caddo911.com/All_ActiveEvents.aspx"
+FEED_ORIGIN = "https://ias.ecc.caddo911.com/"
+BASE_URL = f"{FEED_ORIGIN}All_ActiveEvents.aspx"
+
+# OpenSSL's X509_V_FLAG_NO_CHECK_TIME, which the ssl module does not name.
+_NO_CHECK_TIME = 0x200000
+
+
+class _ExpiredCertificateAdapter(HTTPAdapter):
+    """Skip only the validity dates; the issuer and hostname are still verified."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        context = create_urllib3_context()
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.check_hostname = True
+        context.verify_flags |= _NO_CHECK_TIME
+        super().init_poolmanager(*args, ssl_context=context, **kwargs)
+
+
+def _open_feed(session: requests.Session, timeout_seconds: int) -> requests.Response:
+    """Load the feed, tolerating an expired certificate on the feed's own host."""
+    try:
+        return session.get(BASE_URL, timeout=timeout_seconds, allow_redirects=True)
+    except requests.exceptions.SSLError as error:
+        if "certificate has expired" not in str(error):
+            raise
+    print("[CADDO] Feed certificate has expired; reading it without the date check", flush=True)
+    session.mount(FEED_ORIGIN, _ExpiredCertificateAdapter())
+    return session.get(BASE_URL, timeout=timeout_seconds, allow_redirects=True)
 
 
 def scrape(*, user_agent: str, timeout_seconds: int = 15) -> tuple[list[dict], str | None]:
@@ -29,7 +59,7 @@ def scrape(*, user_agent: str, timeout_seconds: int = 15) -> tuple[list[dict], s
     )
 
     # First request establishes ASP.NET cookies.
-    response = session.get(BASE_URL, timeout=timeout_seconds, allow_redirects=True)
+    response = _open_feed(session, timeout_seconds)
     if "AspxAutoDetectCookieSupport" in response.url or response.status_code == 302:
         response = session.get(f"{BASE_URL}?AspxAutoDetectCookieSupport=1", timeout=timeout_seconds)
     response.raise_for_status()
