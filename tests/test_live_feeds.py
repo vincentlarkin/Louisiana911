@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 os.environ.setdefault('LOUISIANA911_DB_PATH', os.path.join(tempfile.gettempdir(), f'live-feed-tests-{os.getpid()}.db'))
@@ -194,3 +195,63 @@ class CollectorIsolationTests(unittest.TestCase):
         self.assertIsNotNone(recovered['okAt'])
         # The last failure time stays for diagnosis.
         self.assertIsNotNone(recovered['errorAt'])
+
+    def test_a_delayed_feed_failure_shows_a_notice_until_it_recovers(self):
+        _, status = self.collect(unavailable='neworleans')
+        self.assertTrue(status['sourceHealth']['neworleans']['error'])
+        self.assertEqual([n['source'] for n in status['notices']], ['neworleans'])
+        _, status = self.collect()
+        self.assertIsNotNone(status['sourceHealth']['neworleans']['okAt'])
+        self.assertEqual(status['notices'], [])
+
+    def test_failed_delayed_imports_are_not_reported_as_empty(self):
+        for source in ('neworleans', 'lakecharles', 'sulphur'):
+            adapter = getattr(app, f'{source}_source')
+            with self.subTest(source=source), patch.object(adapter, 'scrape', side_effect=OSError('503')):
+                self.assertEqual(getattr(app, f'scrape_{source}_incidents')(), (None, None))
+
+
+class FeedNoticeTests(unittest.TestCase):
+    NOW = datetime(2026, 12, 19, 22, 40, tzinfo=timezone.utc)
+
+    def notices(self, ok=None, newest=None, finished=1):
+        def ago(minutes):
+            return (self.NOW - timedelta(minutes=minutes)).isoformat()
+        ok = {**dict.fromkeys(app.FEED_NOTICE_LIMITS, 1), **(ok or {})}
+        newest = {**dict.fromkeys(app.FEED_NOTICE_LIMITS, 10), **(newest or {})}
+        return app._feed_notices(
+            {name: {'okAt': ago(minutes), 'error': None} for name, minutes in ok.items()},
+            {name: ago(minutes) for name, minutes in newest.items()},
+            self.NOW - timedelta(minutes=finished), self.NOW)
+
+    def test_healthy_feeds_have_no_notice(self):
+        self.assertEqual(self.notices(), [])
+        # Normal for each feed: brief failures, quiet nights, day-old logs.
+        self.assertEqual(self.notices(
+            ok={'caddo': 14, 'batonrouge': 59, 'neworleans': 44, 'sulphur': 89},
+            newest={'caddo': 119, 'lafayette': 18 * 60, 'neworleans': 28 * 60,
+                    'lakecharles': 26 * 60, 'sulphur': 29 * 60}), [])
+
+    def test_a_feed_that_cannot_be_read_names_the_last_update_and_contact(self):
+        [notice] = self.notices(ok={'caddo': 51 * 60 + 39})
+        self.assertEqual((notice['source'], notice['kind']), ('caddo', 'down'))
+        self.assertIn('Dec 17 at 1:01 PM', notice['text'])
+        self.assertEqual(notice['contact'], 'webmaster@vincentlarkin.com')
+
+    def test_a_readable_feed_with_no_new_calls_is_reported(self):
+        [notice] = self.notices(newest={'caddo': 121})
+        self.assertEqual((notice['source'], notice['kind']), ('caddo', 'quiet'))
+        self.assertIn('since Dec 19 at 2:39 PM', notice['title'])
+
+    def test_new_orleans_separates_a_portal_outage_from_a_late_log(self):
+        newest = {'neworleans': 41 * 60}
+        [down] = self.notices(ok={'neworleans': 46}, newest=newest)
+        [late] = self.notices(newest=newest)
+        self.assertIn('portal is down', down['title'])
+        self.assertIn('Dec 17', down['text'])
+        self.assertIn('late', late['title'])
+        self.assertIsNone(down['contact'])
+
+    def test_a_stopped_collector_is_one_notice_for_every_tab(self):
+        [notice] = self.notices(ok=dict.fromkeys(app.FEED_NOTICE_LIMITS, 300), finished=300)
+        self.assertEqual((notice['source'], notice['kind']), ('all', 'stalled'))

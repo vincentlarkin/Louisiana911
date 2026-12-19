@@ -1,4 +1,5 @@
 import os
+import ssl
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -31,6 +32,27 @@ class CaddoTests(unittest.TestCase):
         self.assertEqual(self.scrape(self.page()), ([], refreshed))
         nested = self.page(ROW).replace('Refreshed at: ', '<b>Refreshed at: </b>')
         self.assertEqual(self.scrape(nested), (rows, refreshed))
+
+    def test_expired_certificate_is_retried_without_only_the_date_check(self):
+        expired = caddo.requests.exceptions.SSLError('certificate verify failed: certificate has expired')
+        response = Mock(text=self.page(ROW), url=caddo.BASE_URL, status_code=200)
+        with patch.object(caddo.requests, 'Session') as session:
+            session.return_value.get.side_effect = [expired, response]
+            self.assertEqual(len(caddo.scrape(user_agent='test')[0]), 1)
+            origin, adapter = session.return_value.mount.call_args.args
+        self.assertEqual(origin, 'https://ias.ecc.caddo911.com/')
+        context = adapter.poolmanager.connection_pool_kw['ssl_context']
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+        self.assertTrue(context.verify_flags & caddo._NO_CHECK_TIME)
+
+    def test_other_certificate_failures_are_not_retried(self):
+        for reason in ['self-signed certificate', 'Hostname mismatch', 'unable to get local issuer certificate']:
+            with self.subTest(reason=reason), patch.object(caddo.requests, 'Session') as session:
+                session.return_value.get.side_effect = caddo.requests.exceptions.SSLError(reason)
+                with self.assertRaises(caddo.requests.exceptions.SSLError):
+                    caddo.scrape(user_agent='test')
+                session.return_value.mount.assert_not_called()
 
     def test_missing_or_malformed_feed_cannot_be_mistaken_for_empty(self):
         for body in ['<html>Unavailable</html>', self.page().replace('Agency', 'Changed'),
