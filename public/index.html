@@ -136,6 +136,7 @@
       <button class="info-btn" type="button" onclick="toggleInfoPanel()" title="Settings, reports and about" aria-label="Menu: settings, reports and about">i</button>
     </div>
   </header>
+  <div class="feed-notice" id="feed-notice" role="status" hidden></div>
   
   <div class="settings-modal" id="settings-modal" aria-hidden="true">
     <div class="modal-backdrop" role="presentation"></div>
@@ -257,7 +258,7 @@
         <details class="info-maker">
           <summary class="info-maker-head">
             <img class="info-maker-emblem" src="images/vl-emblem.webp" alt="" width="36" height="54" loading="lazy" decoding="async">
-            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.12.2</span></span>
+            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.13.0</span></span>
             <svg class="info-maker-toggle" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="info-maker-links">
@@ -956,7 +957,9 @@
     function updateHeaderHeight() {
       const header = document.querySelector('.header');
       if (!header) return;
-      document.documentElement.style.setProperty('--header-height', `${header.offsetHeight}px`);
+      // The feed notice sits under the header, so the map gives up that space too.
+      const noticeHeight = document.getElementById('feed-notice')?.offsetHeight || 0;
+      document.documentElement.style.setProperty('--header-height', `${header.offsetHeight + noticeHeight}px`);
     }
     
     const legendMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -3096,6 +3099,37 @@
       el.textContent = parts.join(' · ') || 'Loading calls…';
     }
 
+    // Say when a feed on this tab has a problem. The server decides, and the
+    // notice goes away on the first status poll after the feed recovers.
+    let feedNoticeKey = '';
+    function renderFeedNotices(notices) {
+      const el = document.getElementById('feed-notice');
+      if (!el) return;
+      const members = sourceMembers(currentSource);
+      const shown = (notices || []).filter(notice =>
+        currentSource === 'all' || notice.source === 'all' || members.includes(notice.source));
+      // The status poll repeats every minute; only touch the page on a change
+      // so screen readers do not read the same notice again.
+      const key = JSON.stringify(shown);
+      if (key === feedNoticeKey) return;
+      feedNoticeKey = key;
+      el.replaceChildren(...shown.map(notice => {
+        const row = document.createElement('p');
+        const title = document.createElement('strong');
+        title.textContent = notice.title;
+        row.append(title, ` ${notice.text}`);
+        if (notice.contact) {
+          const link = document.createElement('a');
+          link.href = `mailto:${notice.contact}`;
+          link.textContent = notice.contact;
+          row.append(' Questions? Email ', link);
+        }
+        return row;
+      }));
+      el.hidden = shown.length === 0;
+      updateHeaderHeight();
+    }
+
     // Update last update time
     async function updateStatus() {
       try {
@@ -3144,6 +3178,7 @@
           const scraped = status.lastScrapeFinishedAt || status.lastUpdate;
           el.title = scraped ? `Server scrape: ${new Date(scraped).toLocaleString()}` : '';
         }
+        renderFeedNotices(status.notices);
         return typeof status.scrapeInterval === 'number' ? status.scrapeInterval : null;
       } catch (error) {
         console.error('Failed to fetch status:', error);
@@ -4204,7 +4239,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js?v=4.12.2', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('service-worker.js?v=4.13.0', { updateViaCache: 'none' })
           .then((registration) => registration.update())
           .catch((error) => {
             console.warn('Service worker registration failed:', error);

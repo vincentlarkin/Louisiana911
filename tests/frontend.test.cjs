@@ -444,7 +444,7 @@ test('routine status polling preserves today’s History page and reloads at mid
     currentSource: 'all', isoToday: centralDate, historySelectedDate: centralDate,
     fetch: async () => response({ centralDate, feedRefreshedAt: '12:00', scrapeInterval: 60000 }),
     document: { getElementById: () => ({ classList: { contains: () => false } }) },
-    setHistoryDate: (...args) => selected.push(args), renderDatePicker() {},
+    setHistoryDate: (...args) => selected.push(args), renderDatePicker() {}, renderFeedNotices() {},
   });
   await ctx.updateStatus();
   assert.equal(selected.length, 0);
@@ -462,7 +462,7 @@ test('Caddo and combined header use an unambiguous Central update time at night'
     fetch: async () => response({ centralDate: '2026-09-05', centralTzAbbr: 'CDT',
       feedRefreshedAt: 'September 05 09:08', feedRefreshedBySource: { caddo: 'September 05 09:08' },
       lastUpdateDisplay: '21:08:15 CDT', lastUpdateTooltip: 'September 5, 2026 21:08 CDT' }),
-    document: { getElementById: () => lastUpdate },
+    document: { getElementById: () => lastUpdate }, renderFeedNotices() {},
   });
   for (const source of ['caddo', 'all']) {
     ctx.currentSource = source;
@@ -1092,4 +1092,37 @@ test('picking a tab saves it, including the tab a link already opened', () => {
   assert.deepEqual(saved.map(([, value]) => value), ['batonrouge', 'calcasieu', 'calcasieu']);
   assert.ok(saved.every(([key]) => key === 'louisiana911Source'));
   assert.equal(ctx.currentSource, 'calcasieu');
+});
+
+test('feed notices follow the open tab and clear when the feed recovers', async () => {
+  const node = () => ({ children: [], append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; } });
+  const el = Object.assign(node(), { hidden: true });
+  let resized = 0;
+  const ctx = loadFunctions(['sourceMembers', 'renderFeedNotices'], {
+    currentSource: 'caddo', feedNoticeKey: '', normalizeSource: source => source,
+    document: { getElementById: () => el, createElement: node },
+    updateHeaderHeight() { resized += 1; },
+  });
+  const caddo = { source: 'caddo', title: 'Caddo 911 updates are down.', text: 'x', contact: 'webmaster@vincentlarkin.com' };
+  const nola = { source: 'neworleans', title: 'Portal down.', text: 'y', contact: null };
+  const sulphur = { source: 'sulphur', title: 'Sulphur updates are down.', text: 'z', contact: null };
+  const titles = () => el.children.map(row => row.children[0].textContent);
+
+  ctx.renderFeedNotices([caddo, nola, sulphur]);
+  assert.deepEqual(titles(), [caddo.title]);
+  assert.equal(el.hidden, false);
+  assert.equal(el.children[0].children.at(-1).href, 'mailto:webmaster@vincentlarkin.com');
+  ctx.renderFeedNotices([caddo, nola, sulphur]);
+  assert.equal(resized, 1, 'an unchanged notice is not rendered again');
+
+  ctx.currentSource = 'calcasieu';
+  ctx.renderFeedNotices([caddo, nola, sulphur]);
+  assert.deepEqual(titles(), [sulphur.title]);
+  ctx.currentSource = 'all';
+  ctx.renderFeedNotices([caddo, nola]);
+  assert.deepEqual(titles(), [caddo.title, nola.title]);
+  ctx.renderFeedNotices([]);
+  assert.equal(el.hidden, true);
+  assert.equal(el.children.length, 0);
 });
