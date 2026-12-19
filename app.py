@@ -3213,7 +3213,7 @@ def scrape_neworleans_incidents():
         log(f"New Orleans scraping error: {e}")
         import traceback
         traceback.print_exc()
-        return [], None
+        return None, None
 
 
 def scrape_lakecharles_incidents():
@@ -3222,7 +3222,7 @@ def scrape_lakecharles_incidents():
         return lakecharles_source.scrape(user_agent=SCRAPER_USER_AGENT, timeout_seconds=20)
     except Exception as error:
         log(f"Lake Charles import unavailable: {error}")
-        return [], None
+        return None, None
 
 
 def scrape_sulphur_incidents():
@@ -3231,7 +3231,7 @@ def scrape_sulphur_incidents():
         return sulphur_source.scrape(user_agent=SCRAPER_USER_AGENT, timeout_seconds=20)
     except Exception as error:
         log(f"Sulphur import unavailable: {error}")
-        return [], None
+        return None, None
 
 
 # Police-to-Citizen closed-call feeds: published after a delay, never active,
@@ -3873,11 +3873,12 @@ def _collect_source(source_name: str, scraper) -> None:
         _record_source_health(source_name, None)
         return
     log(f"[{datetime.now().strftime('%H:%M:%S')}] No incidents found or scraping failed for {source_name}")
-    # Live feeds return None only when the request failed or the page was
-    # unrecognized. Delayed feeds return [] for both failure and no new calls,
-    # so an empty delayed result is not recorded either way.
-    if incidents is None:
-        _record_source_health(source_name, 'Feed request failed or the page was unrecognized')
+    # None means the request failed or the page was unrecognized. An empty list
+    # from a delayed feed is a successful read with nothing to store.
+    _record_source_health(
+        source_name,
+        'Feed request failed or the page was unrecognized' if incidents is None else None,
+    )
 
 
 def _record_source_health(source_name: str, error: str | None) -> None:
@@ -3896,6 +3897,81 @@ def _record_source_health(source_name: str, error: str | None) -> None:
 
 
 VALID_SOURCES = {'caddo', 'lafayette', 'batonrouge', 'neworleans', 'lakecharles', 'sulphur'}
+
+FEED_CONTACT_EMAIL = 'webmaster@vincentlarkin.com'
+
+# When the site tells visitors a feed has a problem: (name, minutes without a
+# successful read, hours without a new call). The quiet limits sit above each
+# feed's usual longest gap, measured September to December 2026: Caddo rarely
+# goes an hour, the traffic feeds can go all night, and the closed-call feeds
+# and the New Orleans daily log (posted about 3 AM) start a day behind.
+FEED_NOTICE_LIMITS = {
+    'caddo': ('Caddo 911', 15, 2),
+    'batonrouge': ('Baton Rouge traffic', 60, 24),
+    'lafayette': ('Lafayette traffic', 60, 24),
+    'neworleans': ('New Orleans', 45, 36),
+    'lakecharles': ('Lake Charles', 90, 30),
+    'sulphur': ('Sulphur', 90, 36),
+}
+COLLECTOR_STALLED_MINUTES = 15
+
+
+def _notice_time(dt: datetime) -> str:
+    """'Dec 17 at 1:01 PM' in Central time."""
+    local = _to_central(dt)
+    return f"{local.strftime('%b')} {local.day} at {local.strftime('%I:%M %p').lstrip('0')}"
+
+
+def _feed_notices(source_health: dict, newest_calls: dict, last_finished: datetime | None, now: datetime) -> list[dict]:
+    """Problems visitors should know about. Each one drops out once its feed recovers."""
+    if last_finished and now - last_finished > timedelta(minutes=COLLECTOR_STALLED_MINUTES):
+        return [{
+            'source': 'all', 'kind': 'stalled', 'since': last_finished.isoformat(),
+            'title': 'Louisiana 911 is not updating.',
+            'text': f'Our last update was {_notice_time(last_finished)}. Calls shown may be over.',
+            'contact': FEED_CONTACT_EMAIL,
+        }]
+    notices = []
+    for source, (name, down_minutes, quiet_hours) in FEED_NOTICE_LIMITS.items():
+        health = source_health.get(source) or {}
+        ok_at = _parse_iso_datetime(health.get('okAt'))
+        newest = _parse_iso_datetime(newest_calls.get(source))
+        down = now - ok_at > timedelta(minutes=down_minutes) if ok_at else bool(health.get('error'))
+        if not down and not (newest and now - newest > timedelta(hours=quiet_hours)):
+            continue
+        since = ok_at if down else newest
+        contact = FEED_CONTACT_EMAIL
+        if source == 'neworleans':
+            # Only the city can fix this one, so there is nobody to write to.
+            contact = None
+            title = "New Orleans' data portal is down." if down else 'The New Orleans daily log is late.'
+            day = _to_central(newest)
+            text = (f"The newest calls are from {day.strftime('%b')} {day.day}. " if day else '') + (
+                'New ones will show up here when the city brings it back.' if down
+                else 'The city has not posted a newer one yet.')
+        elif down:
+            title = f'{name} updates are down.'
+            text = f'Our last update was {_notice_time(ok_at)}. Calls shown may be over.' if ok_at else ''
+        else:
+            title = f'No new {name} calls since {_notice_time(newest)}.'
+            text = 'The feed may be stuck.'
+        notices.append({
+            'source': source, 'kind': 'down' if down else 'quiet',
+            'since': since.isoformat() if since else None,
+            'title': title, 'text': text, 'contact': contact,
+        })
+    return notices
+
+
+def _newest_calls() -> dict:
+    """Each source's newest stored call time (an index lookup per source)."""
+    conn = db_connect()
+    try:
+        return {source: conn.execute(
+            'SELECT MAX(first_seen) FROM incidents WHERE source = ?', (source,)).fetchone()[0]
+            for source in FEED_NOTICE_LIMITS}
+    finally:
+        conn.close()
 
 
 # Source filters that cover more than one feed. Lake Charles and Sulphur are a
@@ -5020,6 +5096,9 @@ def get_status():
         # Per-source last success and last error. A current error means the
         # source's most recent collection failed; errorAt remains after recovery.
         'sourceHealth': source_health,
+        # Feed problems in plain words for visitors; empty when all is well.
+        'notices': _feed_notices(
+            source_health, _newest_calls(), last_scrape_finished_dt, datetime.now(timezone.utc)),
         'serverNow': datetime.now(timezone.utc).isoformat(),
         # Central-time helpers for the UI (so clients always see Louisiana time, not browser locale)
         'centralTzAbbr': ("CST" if CENTRAL_TZ_IS_FALLBACK else now_central.strftime("%Z")),
