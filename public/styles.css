@@ -4342,3 +4342,21 @@
         padding: 2px 5px;
       }
     }
+
+    /* Feed problem strip under the header (text 11:1 on its background). */
+    .feed-notice {
+      padding: 10px 20px;
+      background: #3a2a06;
+      border-bottom: 1px solid var(--amber);
+      color: #ffe3a6;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    .feed-notice[hidden] { display: none; }
+    .feed-notice p + p { margin-top: 6px; }
+    .feed-notice strong { color: #fff; }
+    .feed-notice a { color: inherit; overflow-wrap: anywhere; }
+    @media (max-width: 720px) {
+      .feed-notice { padding: 8px 12px; font-size: 14px; }
+    }
