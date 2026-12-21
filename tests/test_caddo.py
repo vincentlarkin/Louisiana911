@@ -1,3 +1,4 @@
+import hashlib
 import os
 import ssl
 import tempfile
@@ -33,18 +34,45 @@ class CaddoTests(unittest.TestCase):
         nested = self.page(ROW).replace('Refreshed at: ', '<b>Refreshed at: </b>')
         self.assertEqual(self.scrape(nested), (rows, refreshed))
 
+    def mounted_contexts(self, session):
+        contexts = []
+        for call in session.return_value.mount.call_args_list:
+            origin, adapter = call.args
+            self.assertEqual(origin, 'https://ias.ecc.caddo911.com/')
+            contexts.append(adapter.poolmanager.connection_pool_kw['ssl_context'])
+        return contexts
+
+    def assert_verifies_with_godaddy_cross(self, context):
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+        names = [(dict(x[0] for x in cert['subject'])['commonName'], dict(x[0] for x in cert['issuer'])['commonName'])
+                 for cert in context.get_ca_certs()]
+        self.assertIn(('GoDaddy TLS Root CA - R1', 'Go Daddy Root Certificate Authority - G2'), names)
+
+    def test_godaddy_cross_certificate_is_the_published_one(self):
+        der = ssl.PEM_cert_to_DER_cert(caddo.GODADDY_R1_CROSS_G2)
+        self.assertEqual(hashlib.sha256(der).hexdigest(),
+                         '7bcb0f2f2d1031a6af8d61baa835d2835a3b8bcc26d94a3b048b1655fb81298c')
+
+    def test_feed_is_verified_with_the_godaddy_cross_certificate(self):
+        response = Mock(text=self.page(ROW), url=caddo.BASE_URL, status_code=200)
+        with patch.object(caddo.requests, 'Session') as session:
+            session.return_value.get.return_value = response
+            self.assertEqual(len(caddo.scrape(user_agent='test')[0]), 1)
+            [context] = self.mounted_contexts(session)
+        self.assert_verifies_with_godaddy_cross(context)
+        self.assertFalse(context.verify_flags & caddo._NO_CHECK_TIME)
+
     def test_expired_certificate_is_retried_without_only_the_date_check(self):
         expired = caddo.requests.exceptions.SSLError('certificate verify failed: certificate has expired')
         response = Mock(text=self.page(ROW), url=caddo.BASE_URL, status_code=200)
         with patch.object(caddo.requests, 'Session') as session:
             session.return_value.get.side_effect = [expired, response]
             self.assertEqual(len(caddo.scrape(user_agent='test')[0]), 1)
-            origin, adapter = session.return_value.mount.call_args.args
-        self.assertEqual(origin, 'https://ias.ecc.caddo911.com/')
-        context = adapter.poolmanager.connection_pool_kw['ssl_context']
-        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
-        self.assertTrue(context.check_hostname)
-        self.assertTrue(context.verify_flags & caddo._NO_CHECK_TIME)
+            first, retry = self.mounted_contexts(session)
+        self.assertFalse(first.verify_flags & caddo._NO_CHECK_TIME)
+        self.assert_verifies_with_godaddy_cross(retry)
+        self.assertTrue(retry.verify_flags & caddo._NO_CHECK_TIME)
 
     def test_other_certificate_failures_are_not_retried(self):
         for reason in ['self-signed certificate', 'Hostname mismatch', 'unable to get local issuer certificate']:
@@ -52,7 +80,8 @@ class CaddoTests(unittest.TestCase):
                 session.return_value.get.side_effect = caddo.requests.exceptions.SSLError(reason)
                 with self.assertRaises(caddo.requests.exceptions.SSLError):
                     caddo.scrape(user_agent='test')
-                session.return_value.mount.assert_not_called()
+                [context] = self.mounted_contexts(session)
+                self.assertFalse(context.verify_flags & caddo._NO_CHECK_TIME)
 
     def test_missing_or_malformed_feed_cannot_be_mistaken_for_empty(self):
         for body in ['<html>Unavailable</html>', self.page().replace('Agency', 'Changed'),
