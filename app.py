@@ -655,6 +655,8 @@ AUTH_PASS = _env_setting('LOUISIANA911_AUTH_PASS', 'CADDO911_AUTH_PASS') or None
 
 REPORT_PAGE_RATE_LIMIT = int(_env_setting('LOUISIANA911_REPORT_PAGE_RATE_LIMIT', 'CADDO911_REPORT_PAGE_RATE_LIMIT', '120'))
 REPORT_API_RATE_LIMIT = int(_env_setting('LOUISIANA911_REPORT_API_RATE_LIMIT', 'CADDO911_REPORT_API_RATE_LIMIT', '90'))
+# A wide all-dates nearby report reads every archive, so it gets its own smaller budget.
+REPORT_NEARBY_RATE_LIMIT = int(os.environ.get('LOUISIANA911_REPORT_NEARBY_RATE_LIMIT', '20'))
 # Address lookups call an outside geocoder, so they get a much smaller budget.
 REPORT_GEOCODE_RATE_LIMIT = int(_env_setting('LOUISIANA911_REPORT_GEOCODE_RATE_LIMIT', 'CADDO911_REPORT_GEOCODE_RATE_LIMIT', '15'))
 INCIDENT_ACTIVE_API_RATE_LIMIT = int(_env_setting('LOUISIANA911_ACTIVE_API_RATE_LIMIT', 'CADDO911_ACTIVE_API_RATE_LIMIT', '120'))
@@ -1687,6 +1689,11 @@ def _serve_shared_incident_page(incident: dict):
 
 
 def _client_ip_for_rate_limit() -> str:
+    """The address a visitor's requests count against.
+
+    IPv6 connections normally come with a whole /64, so those count by network.
+    Counting single addresses would hand out a fresh budget for every one.
+    """
     # Enable trusted hops only behind a proxy that overwrites incoming forwarding
     # headers, with the app port inaccessible to untrusted direct connections.
     candidate = request.remote_addr or 'unknown'
@@ -1695,9 +1702,14 @@ def _client_ip_for_rate_limit() -> str:
         if len(forwarded) >= TRUSTED_PROXY_HOPS:
             candidate = forwarded[-TRUSTED_PROXY_HOPS]
     try:
-        return str(ipaddress.ip_address(candidate))
+        address = ipaddress.ip_address(candidate)
     except ValueError:
         return request.remote_addr or 'unknown'
+    if address.version == 6:
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network((int(address), 64), strict=False))
+    return str(address)
 
 
 def _report_rate_bucket(path: str) -> tuple[str, int] | None:
@@ -1712,6 +1724,8 @@ def _report_rate_bucket(path: str) -> tuple[str, int] | None:
         return 'app-session-api', APP_SESSION_RATE_LIMIT
     if clean_path == '/api/reports/geocode':
         return 'report-geocode-api', REPORT_GEOCODE_RATE_LIMIT
+    if clean_path == '/api/reports/nearby':
+        return 'report-nearby-api', REPORT_NEARBY_RATE_LIMIT
     if clean_path.startswith('/api/reports/'):
         return 'report-api', REPORT_API_RATE_LIMIT
     if clean_path.startswith('/api/'):
@@ -4135,6 +4149,12 @@ REPORT_CACHE_TTL_SECONDS = 120
 _report_cache: dict[tuple, tuple[float, dict]] = {}
 _report_cache_lock = Lock()
 _report_geocode_cache: dict[str, list[dict]] = {}
+# Building a report can take seconds of CPU, and the web app is one process with
+# eight threads that also serve the live map. Build one at a time and let two
+# more wait, so reports can never hold more than three threads.
+REPORT_BUILD_LOCK = Lock()
+REPORT_BUILD_QUEUE = BoundedSemaphore(3)
+REPORT_BUILD_WAIT_SECONDS = 10
 
 
 def _report_cache_get(key: tuple, ttl: float | None) -> dict | None:
@@ -4150,6 +4170,35 @@ def _report_cache_put(key: tuple, value: dict) -> None:
         _report_cache[key] = (time.monotonic(), value)
         if len(_report_cache) > 256:
             _report_cache.pop(min(_report_cache, key=lambda k: _report_cache[k][0]), None)
+
+
+def _cached_report(key: tuple, ttl: float | None, build) -> dict | None:
+    """The cached report, or a newly built one; None when too many are being built."""
+    report = _report_cache_get(key, ttl)
+    if report is not None:
+        return report
+    if not REPORT_BUILD_QUEUE.acquire(blocking=False):
+        return None
+    try:
+        if not REPORT_BUILD_LOCK.acquire(timeout=REPORT_BUILD_WAIT_SECONDS):
+            return None
+        try:
+            # Someone else may have built the same report while this one waited.
+            report = _report_cache_get(key, ttl)
+            if report is None:
+                report = build()
+                _report_cache_put(key, report)
+            return report
+        finally:
+            REPORT_BUILD_LOCK.release()
+    finally:
+        REPORT_BUILD_QUEUE.release()
+
+
+def _reports_busy_response():
+    # 429, not 503: the site and both apps already handle it, and an outage
+    # monitor would read a 503 as the whole site being down.
+    return _rate_limited_response(5)
 
 
 def _report_db_paths(months: list[str] | None) -> list[str]:
@@ -4939,10 +4988,9 @@ def get_report_summary():
     current_month = datetime.now(CENTRAL_TZ).strftime('%Y-%m')
     # Finished months never change; the current month refreshes every few minutes.
     ttl = REPORT_CACHE_TTL_SECONDS if month >= _previous_month(current_month) else None
-    summary = _report_cache_get(('summary', month), ttl)
+    summary = _cached_report(('summary', month), ttl, lambda: _build_parish_summary(month))
     if summary is None:
-        summary = _build_parish_summary(month)
-        _report_cache_put(('summary', month), summary)
+        return _reports_busy_response()
     return jsonify({**summary, 'months': months, 'isCurrentMonth': month == current_month})
 
 
@@ -4961,10 +5009,9 @@ def get_nearby_report():
 
     lat, lon = round(lat, 5), round(lon, 5)
     key = ('nearby', lat, lon, radius, days)
-    report = _report_cache_get(key, REPORT_CACHE_TTL_SECONDS)
+    report = _cached_report(key, REPORT_CACHE_TTL_SECONDS, lambda: _build_nearby_report(lat, lon, radius, days))
     if report is None:
-        report = _build_nearby_report(lat, lon, radius, days)
-        _report_cache_put(key, report)
+        return _reports_busy_response()
     return jsonify(report)
 
 
