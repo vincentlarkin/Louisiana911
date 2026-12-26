@@ -2,12 +2,14 @@ import json
 import os
 import tempfile
 import unittest
+from threading import BoundedSemaphore, Lock
 from unittest.mock import patch
 
 os.environ.setdefault('LOUISIANA911_DB_PATH', os.path.join(tempfile.gettempdir(), f'louisiana911-report-tests-{os.getpid()}.db'))
 import app
 
 HEADERS = {'Host': 'localhost', 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors'}
+NEARBY = '/api/reports/nearby?lat=32.5&lon=-93.75&radius=2&days=0'
 
 
 class SeverityTests(unittest.TestCase):
@@ -112,6 +114,44 @@ class ReportApiTests(unittest.TestCase):
         ):
             with self.subTest(query=query):
                 self.assertEqual(400, self.get('/api/reports/nearby?' + query)[0])
+
+    def test_nearby_has_its_own_smaller_budget(self):
+        with app._report_rate_lock:
+            app._report_rate_hits.clear()
+        with patch.object(app, 'REPORT_RATE_WINDOW_SECONDS', 60), patch.object(app, 'REPORT_NEARBY_RATE_LIMIT', 2):
+            codes = [self.get(NEARBY)[0] for _ in range(3)]
+            self.assertEqual([200, 200, 429], codes)
+            self.assertNotEqual(429, self.get('/api/reports/summary?month=2026-08')[0])
+
+    def test_reports_are_refused_while_too_many_are_being_built(self):
+        with patch.object(app, 'REPORT_BUILD_QUEUE', BoundedSemaphore(1)) as queue, \
+                patch.object(app, '_build_nearby_report') as build:
+            queue.acquire()
+            response = self.client.get(NEARBY, headers=HEADERS)
+            self.assertEqual(429, response.status_code)
+            self.assertEqual('5', response.headers['Retry-After'])
+            build.assert_not_called()
+
+    def test_a_waiting_report_gives_up_and_leaves_the_queue(self):
+        with patch.object(app, 'REPORT_BUILD_LOCK', Lock()) as lock, \
+                patch.object(app, 'REPORT_BUILD_QUEUE', BoundedSemaphore(1)), \
+                patch.object(app, 'REPORT_BUILD_WAIT_SECONDS', 0.01):
+            lock.acquire()
+            self.assertEqual(429, self.get(NEARBY)[0])
+            lock.release()
+            self.assertEqual(200, self.get(NEARBY)[0])
+
+    def test_cached_reports_are_served_while_others_are_being_built(self):
+        self.assertEqual(200, self.get(NEARBY)[0])
+        with patch.object(app, 'REPORT_BUILD_QUEUE', BoundedSemaphore(1)) as queue:
+            queue.acquire()
+            self.assertEqual(200, self.get(NEARBY)[0])
+
+    def test_a_failed_build_frees_its_place(self):
+        with patch.object(app, 'REPORT_BUILD_LOCK', Lock()), patch.object(app, 'REPORT_BUILD_QUEUE', BoundedSemaphore(1)):
+            with patch.object(app, '_build_nearby_report', side_effect=RuntimeError('boom')):
+                self.assertEqual(500, self.client.get(NEARBY, headers=HEADERS).status_code)
+            self.assertEqual(200, self.get(NEARBY)[0])
 
     def test_geocode_filters_results_outside_coverage(self):
         class Place:

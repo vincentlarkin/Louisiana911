@@ -239,6 +239,29 @@ class AccessProtectionTests(unittest.TestCase):
             with app.app.test_request_context('/', headers={'X-Forwarded-For': 'invalid'}):
                 self.assertEqual(app._client_ip_for_rate_limit(), 'unknown')
 
+    def test_ipv6_visitors_count_by_their_64_network(self):
+        cases = {
+            '2001:db8:1:2::1': '2001:db8:1:2::/64',
+            '2001:db8:1:2:ffff:ffff:ffff:ffff': '2001:db8:1:2::/64',
+            '2001:db8:1:3::1': '2001:db8:1:3::/64',
+            '::1': '::/64',
+            '::ffff:203.0.113.9': '203.0.113.9',
+        }
+        with patch.object(app, 'TRUSTED_PROXY_HOPS', 1):
+            for address, expected in cases.items():
+                with self.subTest(address=address), \
+                        app.app.test_request_context('/', headers={'X-Forwarded-For': address}):
+                    self.assertEqual(expected, app._client_ip_for_rate_limit())
+
+    def test_changing_ipv6_address_does_not_reset_the_history_quota(self):
+        with patch.object(app, 'HISTORY_HOURLY_DATE_LIMIT', 2), patch.object(app, 'HISTORY_DAILY_DATE_LIMIT', 10), \
+                patch.object(app, 'TRUSTED_PROXY_HOPS', 1):
+            for n in (1, 2):
+                self.assertIsNone(self.request_limit(f'2026-07-0{n}', 1000 + n, **{'X-Forwarded-For': f'2001:db8:1:2::{n}'}))
+            blocked = self.request_limit('2026-07-03', 1003, **{'X-Forwarded-For': '2001:db8:1:2::3'})
+            self.assertEqual(429, blocked.status_code)
+            self.assertIsNone(self.request_limit('2026-07-03', 1004, **{'X-Forwarded-For': '2001:db8:1:3::1'}))
+
     def test_hourly_quota_survives_minute_windows_and_allows_same_date_pages(self):
         with patch.object(app, 'HISTORY_HOURLY_DATE_LIMIT', 2), patch.object(app, 'HISTORY_DAILY_DATE_LIMIT', 10):
             self.assertIsNone(self.request_limit('2026-07-01', 1000))
