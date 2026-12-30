@@ -277,14 +277,14 @@ class CanonicalOriginTests(unittest.TestCase):
             with self.subTest(event_name=event_name):
                 self.assertIn(f"'{event_name}'", javascript)
 
-    def test_map_markers_include_mobile_tap_target_and_incident_dialog(self):
+    def test_map_markers_include_mobile_tap_target_and_open_the_call(self):
         response = self.client.get('/', headers={'Host': 'localhost'})
         html = response.get_data(as_text=True)
 
         self.assertEqual(200, response.status_code)
         self.assertIn("iconSize: [36, 36]", html)
         self.assertIn("keyboard: true", html)
-        self.assertIn("openIncidentDialog(activeIncident", html)
+        self.assertIn("openCall(marker.incidentData", html)
         self.assertIn("const marker = L.marker(incidentCoordinatePair(incident)", html)
 
     def test_incident_share_route_has_breaking_metadata_and_embedded_incident(self):
@@ -569,9 +569,9 @@ class CanonicalOriginTests(unittest.TestCase):
         response = self.client.get('/', headers={'Host': 'localhost'})
         html = response.get_data(as_text=True)
 
-        self.assertIn('id="incident-modal-share"', html)
-        self.assertIn('id="incident-modal-copy"', html)
-        self.assertIn('shareIncidentByShareId', html)
+        self.assertIn('id="call-share"', html)
+        self.assertIn('id="call-copy"', html)
+        self.assertIn('shareIncident(openCallIncident)', html)
         self.assertIn("'mass casualty'", html)
         self.assertIn("_includesWholeTerm(d, 'mci')", html)
         self.assertIn("incident._severity = 'high'", html)
@@ -646,7 +646,7 @@ class CanonicalOriginTests(unittest.TestCase):
         html = response.get_data(as_text=True)
 
         self.assertEqual(200, response.status_code)
-        self.assertIn('Approximate Location', html)
+        self.assertIn('Approximate location', html)
         self.assertNotIn('Approximate placement', html)
         self.assertNotIn('Approximate map placement', html)
 

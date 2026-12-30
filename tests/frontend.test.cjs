@@ -13,7 +13,7 @@ function loadFunctions(names, globals = {}) {
     ...globals,
   });
   // Shared source sets the loaded functions read; defined once at script top level.
-  for (const name of ['DELAYED_CLOSED_SOURCES', 'SOURCE_GROUPS', 'SOURCE_ALIASES', 'POLL_REQUEST_TIMEOUT_MS']) {
+  for (const name of ['DELAYED_CLOSED_SOURCES', 'LIVE_SOURCES', 'SOURCE_GROUPS', 'SOURCE_ALIASES', 'POLL_REQUEST_TIMEOUT_MS']) {
     const line = new RegExp(`    const ${name} = .*;`).exec(html);
     assert.ok(line, `Missing ${name}`);
     vm.runInContext(line[0], context);
@@ -40,7 +40,7 @@ test('parish landing pages open the map despite saved list or mobile defaults an
   const start = html.indexOf('    const storedViewMode =');
   const end = html.indexOf('    // Initialize map', start);
   const sourceStart = html.indexOf('    const sourceFromUrl =');
-  const sourceEnd = html.indexOf('    let currentLafayetteUnit', sourceStart);
+  const sourceEnd = html.indexOf('    let currentKind', sourceStart);
   for (const source of ['caddo', 'batonrouge', 'lafayette', 'neworleans', null]) {
     for (const mobile of [true, false]) {
       for (const saved of ['list', 'map', null]) {
@@ -51,7 +51,7 @@ test('parish landing pages open the map despite saved list or mobile defaults an
         });
         vm.runInContext(html.slice(start, end) + html.slice(sourceStart, sourceEnd), ctx);
         assert.equal(vm.runInContext('viewMode', ctx), source ? 'map' : saved || (mobile ? 'list' : 'map'));
-        // Lake Charles and Sulphur links open the combined Calcasieu tab.
+        // Lake Charles and Sulphur links open Lake Charles and Sulphur.
         assert.equal(vm.runInContext('currentSource', ctx), source || 'calcasieu');
       }
     }
@@ -144,27 +144,34 @@ test('hang-up and open-line calls are blue; suicide attempts are solid red', () 
 });
 
 test('delayed calls sort by original date across midnight and display Louisiana dates', () => {
-  const ctx = loadFunctions(['_incidentTimeValue', 'incidentTimeLabel'], { formatTime: value => value });
+  const ctx = loadFunctions(['_incidentTimeValue', '_chicagoParts', 'friendlyTimeLabel']);
+  const now = new Date('2026-09-10T17:00:00Z');
   const older = { source: 'lakecharles', time: '2355', first_seen: '2026-09-03T04:55:00Z' };
   const newer = { source: 'lakecharles', time: '0010', first_seen: '2026-09-03T05:10:00Z' };
   assert.ok(ctx._incidentTimeValue(newer) > ctx._incidentTimeValue(older));
-  assert.match(ctx.incidentTimeLabel(older), /Sep-2/);
-  assert.match(ctx.incidentTimeLabel(newer), /Sep-3/);
+  assert.equal(ctx.friendlyTimeLabel(older, now).short, 'Sep 2, 11:55 PM');
+  assert.equal(ctx.friendlyTimeLabel(newer, now).short, 'Sep 3, 12:10 AM');
 });
 
-test('Lake Charles has its own source and cannot be labeled active or breaking', () => {
-  const ctx = loadFunctions(['normalizeSource', 'sourceLabel', 'incidentActivityState', 'formatUnitCount'], { UNIT_PULSE_THRESHOLD: 5 });
-  assert.equal(ctx.normalizeSource('lakecharles'), 'lakecharles');
-  assert.match(ctx.sourceLabel('lakecharles'), /24h delay/);
-  const state = ctx.incidentActivityState({ source: 'lakecharles', is_active: 1, units: 10 });
-  assert.equal(state.active, false);
-  assert.equal(state.veryActive, false);
-  assert.match(state.label, /CLOSED CALL/);
+test('places that post later are never labeled as happening now', () => {
+  const ctx = loadFunctions(['normalizeSource', 'isHappeningNow', 'callStatusText', 'placeInfo', 'feedName', 'formatUnitCount']);
+  for (const source of ['lakecharles', 'sulphur', 'neworleans']) {
+    const call = { source, is_active: 1, units: 10 }; // New Orleans' newest calls keep is_active = 1
+    assert.equal(ctx.normalizeSource(source), source);
+    assert.equal(ctx.isHappeningNow(call), false, source);
+    assert.doesNotMatch(ctx.callStatusText(call), /now|active|breaking/i, source);
+    assert.match(ctx.feedName(call), /later|once a day/, source);
+  }
+  assert.match(ctx.placeInfo('calcasieu').delay, /24 hours later/);
+  assert.match(ctx.placeInfo('neworleans').delay, /once a day/);
+  assert.equal(ctx.placeInfo('caddo').delay || '', '');
+  assert.equal(ctx.callStatusText({ source: 'caddo', is_active: 1 }), 'Happening now');
+  assert.equal(ctx.callStatusText({ source: 'caddo', is_active: 0 }), 'Ended');
   assert.equal(ctx.formatUnitCount(0), 'Units not listed');
 });
 
-test('Calcasieu tab shows Lake Charles and Sulphur together, in one group of the All view', () => {
-  const ctx = loadFunctions(['normalizeSource', 'sourceLabel', 'sourceMembers', 'matchesSourceFilter', 'groupIncidentsBySource']);
+test('Lake Charles and Sulphur are one place', () => {
+  const ctx = loadFunctions(['normalizeSource', 'sourceMembers', 'matchesSourceFilter', 'placeInfo']);
   const lake = { source: 'lakecharles' }, sulphur = { source: 'sulphur' }, caddo = { source: 'caddo' };
   assert.equal(ctx.matchesSourceFilter(lake, 'calcasieu'), true);
   assert.equal(ctx.matchesSourceFilter(sulphur, 'calcasieu'), true);
@@ -172,44 +179,33 @@ test('Calcasieu tab shows Lake Charles and Sulphur together, in one group of the
   assert.equal(ctx.matchesSourceFilter(sulphur, 'lakecharles'), false);
   assert.equal(ctx.matchesSourceFilter(caddo, 'caddo'), true);
   assert.equal(ctx.matchesSourceFilter(caddo, 'all'), true);
-  assert.match(ctx.sourceLabel('calcasieu'), /^Calcasieu .*24h delay/);
-  const grouped = ctx.groupIncidentsBySource([lake, sulphur, caddo]);
-  assert.equal(grouped.get('calcasieu').length, 2);
-  assert.equal(grouped.has('lakecharles'), false);
-  assert.equal(lake.source, 'lakecharles');
+  assert.equal(ctx.placeInfo('calcasieu').name, 'Lake Charles and Sulphur');
 });
 
-test('Sulphur is its own delayed source and cannot be labeled active or breaking', () => {
-  const ctx = loadFunctions(['normalizeSource', 'sourceLabel', 'incidentActivityState', 'formatTime', 'incidentTimeLabel'], { UNIT_PULSE_THRESHOLD: 5 });
-  assert.equal(ctx.normalizeSource('sulphur'), 'sulphur');
-  assert.match(ctx.sourceLabel('sulphur'), /^Sulphur .*24h delay/);
-  const state = ctx.incidentActivityState({ source: 'sulphur', is_active: 1, units: 10 });
-  assert.equal(state.active, false);
-  assert.equal(state.veryActive, false);
-  assert.match(state.label, /CLOSED CALL/);
-  assert.equal(ctx.incidentTimeLabel({ source: 'sulphur', time: '2345', first_seen: '2026-10-31T04:45:43Z' }), 'Oct-30 23:45');
+test('the place list starts with Caddo and ends with All Locations', () => {
+  const places = [...html.matchAll(/class="source-tab[^"]*"[^>]*data-source="(\w+)"/g)].map(match => match[1]);
+  assert.deepEqual(places, ['caddo', 'batonrouge', 'lafayette', 'neworleans', 'calcasieu', 'all']);
 });
 
-test('Caddo keeps the reported clock and anchored date across midnight in every view', () => {
-  const ctx = loadFunctions(['formatTime', '_incidentTimeValue', 'incidentTimeLabel']);
+test('Caddo keeps the reported clock and anchored date across midnight', () => {
+  const ctx = loadFunctions(['_incidentTimeValue', '_chicagoParts', 'friendlyTimeLabel']);
+  const now = new Date('2026-09-10T17:00:00Z');
   const older = { source: 'caddo', time: '2350', reported_at: '2026-09-05T04:50:00+00:00',
     first_seen: '2026-09-05T05:16:47.404955+00:00', last_seen: '2026-09-06T07:00:00Z' };
   const newer = { source: 'caddo', time: '0010', reported_at: '2026-09-05T05:10:00+00:00' };
-  assert.equal(ctx.incidentTimeLabel(older), 'Sep-4 23:50');
-  assert.equal(ctx.incidentTimeLabel(newer), 'Sep-5 00:10');
+  assert.equal(ctx.friendlyTimeLabel(older, now).short, 'Sep 4, 11:50 PM');
+  assert.equal(ctx.friendlyTimeLabel(newer, now).short, 'Sep 5, 12:10 AM');
   assert.ok(ctx._incidentTimeValue(newer) > ctx._incidentTimeValue(older));
-  assert.equal(ctx.incidentTimeLabel({ source: 'caddo', time: '1234' }), '12:34');
-  assert.equal(ctx.incidentTimeLabel({ source: 'batonrouge', time: '1234' }), '12:34');
   const otherSource = { source: 'batonrouge', time: '0020', first_seen: '2026-09-05T05:20:00Z' };
   assert.ok(ctx._incidentTimeValue(otherSource) > ctx._incidentTimeValue(newer));
 });
 
 test('every feed displays its reported date and keeps the source clock unchanged', () => {
-  const ctx = loadFunctions(['formatTime', 'incidentTimeLabel']);
+  const ctx = loadFunctions(['_chicagoParts', 'friendlyTimeLabel']);
   for (const source of ['caddo', 'batonrouge', 'lafayette', 'neworleans', 'lakecharles', 'sulphur']) {
     const call = { source, time: '2350', reported_at: '2026-09-02T04:50:00Z',
       first_seen: '2026-09-05T05:10:00Z', last_seen: '2026-09-06T12:00:00Z' };
-    assert.equal(ctx.incidentTimeLabel(call), 'Sep-1 23:50', source);
+    assert.equal(ctx.friendlyTimeLabel(call, new Date('2026-09-10T17:00:00Z')).short, 'Sep 1, 11:50 PM', source);
   }
 });
 
@@ -229,7 +225,7 @@ test('triangle preference renders one transparent shape without a nested circle'
   assert.doesNotMatch(circle.html, /<polygon/);
 });
 
-test('changes to incident details invalidate the rendered list', () => {
+test('changes to a call redraw its marker', () => {
   const ctx = loadFunctions(['buildIncidentListSignature']);
   const before = ctx.buildIncidentListSignature([incident]);
   for (const changes of [{ description: 'FIRE' }, { street: 'OAK ST' },
@@ -239,43 +235,41 @@ test('changes to incident details invalidate the rendered list', () => {
   assert.equal(ctx.buildIncidentListSignature([{ ...incident }]), before);
 });
 
-test('existing markers move, restyle, and refresh open details without duplicating', () => {
+test('existing markers move, restyle and keep the newest details without duplicating', () => {
   const element = { setAttribute() {} };
   const marker = {
     setLatLng(value) { this.coordinates = value; },
     setIcon(value) { this.icon = value; },
     getElement: () => element,
-    getPopup: () => ({}),
-    setPopupContent(value) { this.popup = value; },
   };
   const ctx = loadFunctions(['buildIncidentListSignature', 'setMapMarkers'], {
     markers: new Map([[1, marker]]), mapMode: 'live',
     map: { hasLayer: () => true }, hasValidLocation: () => true,
     incidentCoordinatePair: i => [i.latitude, i.longitude],
     markerIcon: i => i.description, markerLabel: i => i.description,
-    buildIncidentPopupHtml: i => i.description, syncUnitPulseRing() {},
+    syncUnitPulseRing() {},
   });
   marker.renderSignature = ctx.buildIncidentListSignature([incident], 'live');
   const changed = { ...incident, latitude: 32.6, description: 'FIRE' };
   ctx.setMapMarkers([changed]);
   assert.deepEqual(marker.coordinates, [32.6, -93.7]);
   assert.equal(marker.icon, 'FIRE');
-  assert.equal(marker.popup, 'FIRE');
   assert.equal(marker.incidentData, changed);
   assert.equal(ctx.markers.size, 1);
 });
 
-function liveContext() {
+// The feed-loading code with drawing stubbed out: `rendered` is what a redraw would show.
+function liveContext(extra = {}, names = []) {
   const requests = [];
-  const ctx = loadFunctions(['sourceMembers', 'matchesSourceFilter', 'updateIncidents'], {
-    liveRequestId: 0, currentSource: 'caddo', currentIncidents: [], sharedIncidentView: null,
+  const ctx = loadFunctions(['normalizeSource', 'sourceMembers', 'matchesSourceFilter', 'feedSource', 'sourceQueryParam',
+    'isHappeningNow', 'matchesFilters', 'noteEndedCalls', 'updateIncidents', ...names], {
+    liveRequestId: 0, currentSource: 'caddo', nearMode: false, currentIncidents: [], sharedIncidentView: null,
+    mapMode: 'live', currentKind: 'all', currentLevel: 'all', liveLoadedFor: '', liveError: false, dayLoadedFor: '',
+    endedCalls: new Map(), dayKey: () => 'day', hasValidLocation: () => true, refreshOpenCall() {},
+    getIncidentShareId: i => i.share_id || String(i.id),
     fetch: () => { const r = deferred(); requests.push(r); return r.promise; },
-    sourceQueryParam: () => 'source=caddo', normalizeSource: s => s,
-    updateSourceDelayBanner() {}, updateFilterButtonVisibility() {},
-    getFilteredIncidents: items => items,
-    document: { getElementById: () => ({ classList: { contains: () => false } }) },
-    setMapMarkers: items => { ctx.rendered = items; }, renderIncidentList() {},
-    mobileStatusState: {}, renderMobileStatus() {},
+    renderCalls: () => { ctx.rendered = ctx.currentIncidents; },
+    ...extra,
   });
   return { ctx, requests };
 }
@@ -331,25 +325,13 @@ test('feed telemetry reports displayed outcomes and ignores superseded failures'
   assert.equal(outcomes[2].outcome, 'error');
 });
 
-test('browsing filters releases a shared incident so later polls show the full feed', async () => {
+test('leaving a shared call shows the full feed again, and later polls keep it', async () => {
   const shared = { ...incident, id: 9, share_id: 'abc', is_active: 0 };
-  const other = { ...incident, id: 2 };
-  const requests = [];
-  const panels = { 'live-panel': false, 'history-panel': true };
-  const element = id => ({ classList: { contains: cls => cls === 'hidden' && Boolean(panels[id]) } });
-  const ctx = loadFunctions(['sourceMembers', 'matchesSourceFilter', 'updateIncidents',
-    'leaveSharedIncidentView', 'refreshFilteredView'], {
-    liveRequestId: 0, currentSource: 'caddo', currentIncidents: [], sharedIncidentView: shared,
-    mapMode: 'history', lastLiveListSignature: 'live|[]',
-    fetch: () => { const r = deferred(); requests.push(r); return r.promise; },
-    sourceQueryParam: () => 'source=caddo', normalizeSource: s => s,
-    updateSourceDelayBanner() {}, updateFilterButtonVisibility() {},
-    getFilteredIncidents: items => items, getIncidentShareId: i => i.share_id || String(i.id),
-    document: { getElementById: element },
-    setMapMarkers() {}, mobileStatusState: {}, renderMobileStatus() {},
+  const other = { ...incident, id: 2, is_active: 1 };
+  const { ctx, requests } = liveContext({
+    sharedIncidentView: shared, resetList() {},
     renderSharedIncidentView() { ctx.sharedRenders = (ctx.sharedRenders || 0) + 1; },
-    renderIncidentList: items => { ctx.listed = items; },
-  });
+  }, ['leaveSharedIncidentView', 'refreshFilteredView']);
   const poll = async data => {
     const pending = ctx.updateIncidents();
     requests.at(-1).resolve(response(data));
@@ -357,29 +339,28 @@ test('browsing filters releases a shared incident so later polls show the full f
   };
   await poll([other]);
   assert.equal(ctx.sharedRenders, 1);
-  assert.equal(ctx.listed, undefined);
+  assert.equal(ctx.rendered, undefined);
 
   ctx.refreshFilteredView();
-  assert.deepEqual(ctx.listed, [other]);
-  assert.equal(vm.runInContext('sharedIncidentView', ctx), null);
-  // The shared card replaced the list without updating its signature, and an
-  // inactive shared incident left the map in History mode.
-  assert.equal(vm.runInContext('lastLiveListSignature', ctx), '');
-  assert.equal(vm.runInContext('mapMode', ctx), 'live');
+  assert.deepEqual(ctx.rendered, [other]);
+  assert.equal(ctx.sharedIncidentView, null);
 
-  ctx.listed = undefined;
+  ctx.rendered = undefined;
   await poll([other]);
-  assert.deepEqual(ctx.listed, [other]);
+  assert.deepEqual(ctx.rendered, [other]);
   assert.equal(ctx.sharedRenders, 1);
 });
 
-test('source, sort and tab changes also release a shared incident', () => {
-  for (const marker of ['    function applySourceFilter(', '    function setSort(',
-    "    document.querySelectorAll('.tab').forEach(tab => {"]) {
-    const start = html.indexOf(marker);
-    assert.ok(start >= 0, `Missing ${marker}`);
+test('every control that changes the list releases a shared call', () => {
+  // refreshFilteredView() releases it for the filter and the sort.
+  for (const [name, release] of [['refreshFilteredView', 'leaveSharedIncidentView'], ['applySourceFilter', 'leaveSharedIncidentView'],
+    ['showDay', 'leaveSharedIncidentView'], ['showRightNow', 'leaveSharedIncidentView'], ['startNearMode', 'leaveSharedIncidentView'],
+    ['closeCall', 'leaveSharedIncidentView'], ['applyFilter', 'refreshFilteredView'], ['setSort', 'refreshFilteredView'],
+    ['clearFilters', 'refreshFilteredView']]) {
+    const start = html.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `Missing ${name}`);
     const body = html.slice(start, html.indexOf('\n    }', start));
-    assert.match(body, /leaveSharedIncidentView\(\)/, `${marker.trim()} keeps the shared incident pinned`);
+    assert.match(body, new RegExp(`${release}\\(\\)`), `${name} keeps the shared call pinned`);
   }
 });
 
@@ -437,13 +418,14 @@ test('follow mode survives its own recentering but stops when the visitor moves 
   assert.equal(vm.runInContext('followUserLocation', ctx), false);
 });
 
-test('routine status polling preserves today’s History page and reloads at midnight', async () => {
+test('routine status polling leaves Today alone and reloads it at midnight', async () => {
   let centralDate = '2026-09-04';
   const selected = [];
   const ctx = loadFunctions(['updateStatus'], {
     currentSource: 'all', isoToday: centralDate, historySelectedDate: centralDate,
     fetch: async () => response({ centralDate, feedRefreshedAt: '12:00', scrapeInterval: 60000 }),
     document: { getElementById: () => ({ classList: { contains: () => false } }) },
+    mapMode: 'history', nearMode: false, viewProblem: () => null, updatedLineEl: {}, renderCalls() {},
     setHistoryDate: (...args) => selected.push(args), renderDatePicker() {}, renderFeedNotices() {},
   });
   await ctx.updateStatus();
@@ -455,59 +437,79 @@ test('routine status polling preserves today’s History page and reloads at mid
   assert.equal(selected[0][1].load, true);
 });
 
-test('Caddo and combined header use an unambiguous Central update time at night', async () => {
-  const lastUpdate = {};
+test('the update time is a 12-hour Central clock, wherever the visitor is', async () => {
+  const lastUpdate = {}, updatedLineEl = { hidden: true };
+  let status = { centralDate: '2026-09-05', lastScrapeFinishedAt: '2026-09-06T02:08:15Z',
+    lastUpdateDisplay: '21:08:15 CDT', lastUpdateTooltip: 'September 5, 2026 21:08 CDT' };
   const ctx = loadFunctions(['updateStatus'], {
-    currentSource: 'caddo', isoToday: '2026-09-05', historySelectedDate: '2026-09-05',
-    fetch: async () => response({ centralDate: '2026-09-05', centralTzAbbr: 'CDT',
-      feedRefreshedAt: 'September 05 09:08', feedRefreshedBySource: { caddo: 'September 05 09:08' },
-      lastUpdateDisplay: '21:08:15 CDT', lastUpdateTooltip: 'September 5, 2026 21:08 CDT' }),
+    isoToday: '2026-09-05', historySelectedDate: '2026-09-05', mapMode: 'live', nearMode: false,
+    viewProblem: () => null, updatedLineEl, fetch: async () => response(status),
     document: { getElementById: () => lastUpdate }, renderFeedNotices() {},
   });
-  for (const source of ['caddo', 'all']) {
-    ctx.currentSource = source;
-    await ctx.updateStatus();
-    assert.equal(lastUpdate.textContent, '21:08:15 CDT');
-  }
+  await ctx.updateStatus();
+  assert.equal(lastUpdate.textContent, '9:08 PM');
+  assert.equal(updatedLineEl.hidden, false);
+  status = { ...status, lastScrapeFinishedAt: null };
+  await ctx.updateStatus();
+  assert.equal(lastUpdate.textContent, '21:08:15 CDT');
 });
 
-test('failed History requests clear old incidents and show a retry action', async () => {
-  const list = { innerHTML: '' };
-  let mapItems;
-  const ctx = loadFunctions(['loadHistory'], {
-    historyRequestId: 0, currentSource: 'caddo', historySelectedDate: '2026-09-04',
-    isoToday: '2026-09-04', historyDayCache: new Map(), historyBatchSize: 100,
-    URLSearchParams, console: { error() {} },
-    currentHistoryIncidents: [incident], allHistoryIncidentsForDay: [incident],
-    document: { getElementById: id => id === 'history-list' ? list :
-      { classList: { contains: () => false, add() {} } } },
-    updateHistoryPagination() {}, setMapMarkers: items => { mapItems = items; },
-    fetchHistoryApi: async () => ({ ok: false, status: 503 }),
+// Loading one day, with drawing stubbed out.
+function dayContext(extra = {}) {
+  const ctx = loadFunctions(['feedSource', 'dayKey', '_chicagoParts', 'centralDay', 'mergeDayCalls', 'normalizeSource', 'loadHistory'], {
+    historyRequestId: 0, currentSource: 'caddo', nearMode: false, historySelectedDate: '2026-09-04',
+    isoToday: '2026-09-04', historyDayCache: new Map(), historyBatchSize: 100, URLSearchParams,
+    currentHistoryIncidents: [], currentIncidents: [], liveLoadedFor: 'caddo', endedCalls: new Map(),
+    dayLoadedFor: '', dayError: false, renderCalls: () => { ctx.renders = (ctx.renders || 0) + 1; }, ...extra,
   });
+  return ctx;
+}
+
+test('a day that fails to load clears the old day and offers to try again', async () => {
+  const ctx = dayContext({ console: { error() {} }, currentHistoryIncidents: [incident],
+    fetchHistoryApi: async () => ({ ok: false, status: 503 }) });
   await ctx.loadHistory('2026-09-04');
   assert.equal(ctx.currentHistoryIncidents.length, 0);
-  assert.equal(mapItems.length, 0);
-  assert.match(list.innerHTML, /Try again/);
+  assert.equal(ctx.dayError, true);
+  assert.equal(ctx.dayLoadedFor, '');
   assert.equal(ctx.historyDayCache.size, 0);
+  Object.assign(ctx, { mapMode: 'history', latestUserLatLng: null, nearProblem: '' });
+  loadInto(ctx, 'viewProblem');
+  assert.equal(ctx.viewProblem().label, 'Try again');
+  ctx.dayError = false;
+  assert.match(ctx.viewProblem().answer, /Loading/);
 });
 
-test('superseded History requests stop fetching additional pages', async () => {
+test('a day that is no longer wanted stops fetching more pages', async () => {
   const request = deferred();
   let calls = 0;
-  const ctx = loadFunctions(['loadHistory'], {
-    historyRequestId: 0, currentSource: 'caddo', historySelectedDate: '2026-09-04',
-    isoToday: '2026-09-04', historyDayCache: new Map(), historyBatchSize: 100,
-    URLSearchParams, document: { getElementById: () =>
-      ({ classList: { contains: () => false, add() {} } }) },
-    updateHistoryPagination() {}, setMapMarkers() {},
-    fetchHistoryApi: () => { calls++; return request.promise; },
-  });
+  const ctx = dayContext({ fetchHistoryApi: () => { calls++; return request.promise; } });
   const pending = ctx.loadHistory('2026-09-04');
   ctx.historySelectedDate = '2026-09-03';
   request.resolve(response({ incidents: [incident], total: 500 }));
   await pending;
   assert.equal(calls, 1);
   assert.equal(ctx.historyDayCache.size, 0);
+});
+
+test('Today counts finished calls and the ones still open, each once', async () => {
+  const at = '2026-09-04T17:00:00Z';
+  const ctx = dayContext({
+    currentIncidents: [
+      { ...incident, id: 1, is_active: 1, first_seen: at },
+      { ...incident, id: 3, is_active: 1, first_seen: '2026-09-04T04:30:00Z' }, // 11:30 PM the day before
+    ],
+    fetchHistoryApi: async () => response({ incidents: [{ ...incident, id: 2, is_active: 0, first_seen: at }], total: 1 }),
+  });
+  await ctx.loadHistory('2026-09-04');
+  assert.deepEqual(Array.from(ctx.currentHistoryIncidents, i => i.id).sort(), [1, 2]);
+  assert.equal(ctx.dayLoadedFor, 'caddo:2026-09-04');
+
+  // The open call ends before the server lists it as finished: still counted, no longer open.
+  loadInto(ctx, 'noteEndedCalls');
+  ctx.noteEndedCalls(ctx.currentIncidents, []);
+  const later = ctx.mergeDayCalls(ctx.currentHistoryIncidents, [], ctx.endedCalls.values(), '2026-09-04');
+  assert.deepEqual(Array.from(later, i => [i.id, i.is_active]).sort(), [[1, 0], [2, 0]]);
 });
 
 test('basemap authentication covers CARTO assets without leaking to other hosts', () => {
@@ -731,58 +733,41 @@ test('five-unit pulse follows marker shape and preserves historical peaks', () =
   assert.equal(layers.size, 0);
 });
 
-test('major history filter composes with severity, paginates matches and leaves live unchanged', () => {
-  const ctx = loadFunctions(['isMajorEvent', 'matchesHistoryMajorFilter', 'matchesFilters',
-    'getFilteredIncidents', 'getHistoryFilteredTotal', 'getHistoryPageData', 'incidentActivityState',
-    'incidentUnitLabel', 'formatUnitCount'], {
-    UNIT_PULSE_THRESHOLD: 5, mapMode: 'history', historyMajorEventsOnly: true,
-    currentFilter: 'all', currentUrgencyFilter: 'all', historyHasAllIncidents: true,
-    historyPage: 9, historyPageSize: 2, currentSort: 'recent',
-    matchesSourceFilter: i => i.source === 'caddo', matchesActiveUnitFilters: () => true,
-    matchesUrgencyFilter: (i, severity) => severity === 'all' || severity === i.severity,
-    sortIncidents: items => [...items].sort((a, b) => b.id - a.id),
+test('filters combine kind and seriousness, and past days count a call at its busiest', () => {
+  const ctx = loadFunctions(['normalizeSource', 'isMajorEvent', 'matchesFilters', 'filtersInUse', 'incidentUnitLabel', 'formatUnitCount'], {
+    UNIT_PULSE_THRESHOLD: 5, mapMode: 'history', currentKind: 'all', currentLevel: 'all', currentSort: 'recent',
+    callKind: i => i.kind, getSeverity: i => i.severity,
   });
   const items = [
-    { id: 1, source: 'caddo', units: 1, peak_units: 6, is_active: 0, severity: 'low' },
-    { id: 2, source: 'caddo', units: '5', is_active: 0, severity: 'high' },
-    { id: 3, source: 'caddo', units: 8, is_active: 0, severity: 'high' },
-    { id: 4, source: 'caddo', units: 4, severity: 'high' },
-    { id: 5, source: 'lafayette', units: 10, severity: 'high' },
+    { id: 1, units: 1, peak_units: 6, is_active: 0, kind: 'fire', severity: 'low' },
+    { id: 2, units: '5', is_active: 0, kind: 'fire', severity: 'high' },
+    { id: 3, units: 8, is_active: 0, kind: 'police', severity: 'high' },
+    { id: 4, units: 4, kind: 'police', severity: 'high' },
   ];
-  ctx.currentHistoryIncidents = items;
-  assert.equal(ctx.getHistoryFilteredTotal(), 3);
-  assert.deepEqual(Array.from(ctx.getHistoryPageData(items).pageData, i => i.id), [1]);
-  assert.equal(ctx.historyPage, 2);
-  ctx.currentUrgencyFilter = 'high';
-  assert.deepEqual(Array.from(ctx.getHistoryPageData(items).pageData, i => i.id), [3, 2]);
-  assert.equal(ctx.historyPage, 1);
-  const historical = ctx.incidentActivityState(items[0], 'history');
-  assert.equal(historical.active, false);
-  assert.equal(historical.veryActive, false);
+  const ids = (kind, level) => items.filter(i => ctx.matchesFilters(i, kind, level)).map(i => i.id);
+  assert.deepEqual(ids('all', 'all'), [1, 2, 3, 4]);
+  assert.deepEqual(ids('all', 'big'), [1, 2, 3]);
+  assert.deepEqual(ids('fire', 'big'), [1, 2]);
+  assert.deepEqual(ids('fire', 'serious'), [2]);
+  assert.deepEqual(ids('traffic', 'all'), []);
   assert.match(ctx.incidentUnitLabel(items[0]), /1 unit · peak 6/);
-  ctx.mapMode = 'live';
-  assert.equal(ctx.getFilteredIncidents(items).length, 3);
-  ctx.mapMode = 'history';
-  ctx.historyMajorEventsOnly = false;
-  assert.equal(ctx.getFilteredIncidents(items).length, 3);
+  assert.equal(ctx.filtersInUse(), false);
+  ctx.currentLevel = 'big';
+  assert.equal(ctx.filtersInUse(), true);
   for (const units of [undefined, null, '', 'unknown', 0, 4, Infinity]) {
     assert.equal(ctx.isMajorEvent({ units }, 'history'), false);
   }
 });
 
-test('an empty major-event result preserves selected severity and agency filters', () => {
-  const ctx = loadFunctions(['updateFilterButtonVisibility'], {
-    mapMode: 'history', historyMajorEventsOnly: true,
-    currentFilter: 'police', currentBatonRougeAgency: 'law', currentLafayetteUnit: 'fire',
-    currentUrgencyFilter: 'high', caddoFilterButtons: [], batonRougeFilterButtons: [],
-    lafayetteFilterButtons: [], urgencyFilterButtons: [],
-    matchesHistoryMajorFilter: () => false,
-  });
-  ctx.updateFilterButtonVisibility([{ units: 1 }]);
-  assert.equal(ctx.currentFilter, 'police');
-  assert.equal(ctx.currentBatonRougeAgency, 'law');
-  assert.equal(ctx.currentLafayetteUnit, 'fire');
-  assert.equal(ctx.currentUrgencyFilter, 'high');
+test('every real call wording sorts into police, fire, medical or traffic', () => {
+  const start = html.indexOf('    function _normalizeDesc(');
+  const end = html.indexOf('    function getSeverityClass(');
+  const ctx = loadFunctions(['normalizeSource', 'getIncidentAgencyUnits']);
+  vm.runInContext(html.slice(start, end).replace(/^    const /gm, '    var '), ctx);
+  const cases = JSON.parse(fs.readFileSync(path.join(__dirname, 'kind_cases.json'), 'utf8'));
+  for (const { source, agency, description, kind } of cases) {
+    assert.equal(ctx.callKind({ source, agency, description }), kind, `${description} / ${agency} / ${source}`);
+  }
 });
 
 test('history notices respect hour-long Retry-After values', () => {
@@ -829,10 +814,66 @@ test('plain wording: mixed case, spelled-out agencies and areas, plain severity 
   assert.equal(ctx.severityLabel('low'), 'Minor');
 });
 
+test('the list says who and where in everyday words', () => {
+  const ctx = loadFunctions(['normalizeSource', 'getIncidentAgencyUnits', 'agencyShortName', 'plainCase', 'areaPlainName',
+    'plainLocationText', 'whereText'], { incidentLocationText: i => i.street });
+  const who = (source, agency) => ctx.agencyShortName({ source, agency });
+  assert.equal(who('caddo', 'SPD'), 'Police');
+  assert.equal(who('caddo', 'CSO'), 'Sheriff');
+  assert.equal(who('caddo', 'SFD'), 'Fire department');
+  assert.equal(who('caddo', 'CFD3'), 'Fire department');
+  assert.equal(who('caddo', 'EMS'), 'Ambulance');
+  assert.equal(who('neworleans', 'NOPD'), 'Police');
+  assert.equal(who('lafayette', 'POLICE FIRE'), 'Police and fire department');
+  assert.equal(who('caddo', 'XYZ'), '');
+  const where = street => ctx.whereText({ source: 'neworleans', municipality: 'New Orleans', street });
+  assert.equal(where('LINE AVE @ PIERREMONT RD'), 'Line Ave at Pierremont Rd, New Orleans');
+  assert.equal(where('035XX General De Gaulle Dr'), '3500 block of General De Gaulle Dr, New Orleans');
+  assert.equal(where('091XX Blk Belfast St'), '9100 block of Belfast St, New Orleans');
+  assert.equal(where('000XX Canal St'), 'First block of Canal St, New Orleans');
+  assert.equal(where('Approx Loc: 015XX Iberville St'), 'Near 1500 block of Iberville St, New Orleans');
+});
+
+test('days read as Today, Yesterday, a weekday, then a date', () => {
+  const ctx = loadFunctions(['isoDaysBefore', 'dayWords'], {
+    isoToday: '2026-12-03',
+    parseISODate: iso => new Date(`${iso}T00:00:00`),
+    isoFromParts: (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+  });
+  assert.deepEqual({ ...ctx.dayWords('2026-12-03') }, { tab: 'Today', phrase: 'today', date: 'Thursday, December 3' });
+  assert.equal(ctx.dayWords('2026-12-02').phrase, 'yesterday');
+  assert.deepEqual({ ...ctx.dayWords('2026-11-30') }, { tab: 'Monday', phrase: 'on Monday', date: 'November 30' });
+  // A week ago is the same weekday as today, so it needs its date.
+  assert.equal(ctx.dayWords('2026-11-26').phrase, 'on November 26');
+  assert.equal(ctx.dayWords('2025-12-31').phrase, 'on December 31, 2025');
+  assert.equal(ctx.isoDaysBefore('2026-03-09', 1), '2026-03-08'); // the short day of the time change
+  assert.equal(ctx.isoDaysBefore('2026-01-01', 1), '2025-12-31');
+});
+
+test('the headline answers how many, what kind, and when', () => {
+  const ctx = loadFunctions(['countPhrase', 'answerText'], {
+    currentKind: 'all', currentLevel: 'all', nearMode: false, mapMode: 'live', nearbyRadiusMiles: 3,
+    historySelectedDate: '2026-12-02', dayWords: () => ({ phrase: 'yesterday' }),
+  });
+  assert.equal(ctx.answerText(12), '12 calls right now');
+  assert.equal(ctx.answerText(1), '1 call right now');
+  assert.equal(ctx.answerText(0), 'No calls right now');
+  ctx.nearMode = true;
+  assert.equal(ctx.answerText(6), '6 calls within 3 miles');
+  ctx.nearbyRadiusMiles = 1;
+  assert.equal(ctx.answerText(6), '6 calls within 1 mile');
+  Object.assign(ctx, { nearMode: false, mapMode: 'history', currentKind: 'fire' });
+  assert.equal(ctx.answerText(2), '2 fire calls yesterday');
+  ctx.currentLevel = 'big';
+  assert.equal(ctx.answerText(3), '3 fire calls with 5 or more units yesterday');
+  Object.assign(ctx, { currentKind: 'all', currentLevel: 'serious' });
+  assert.equal(ctx.answerText(1500), '1,500 serious calls yesterday');
+});
+
 test('friendly times are 12-hour Central with Today / Yesterday / date', () => {
   const ctx = loadFunctions(['_chicagoParts', 'friendlyTimeLabel']);
   const now = new Date('2026-11-05T02:40:00Z'); // 8:40 PM CST, Nov 4
-  assert.deepEqual({ ...ctx.friendlyTimeLabel({ source: 'caddo', time: '2032' }, now) }, { short: '8:32 PM', long: 'Today at 8:32 PM' });
+  assert.deepEqual({ ...ctx.friendlyTimeLabel({ source: 'caddo', time: '2032' }, now) }, { clock: '8:32 PM', short: '8:32 PM', long: 'Today at 8:32 PM' });
   assert.equal(ctx.friendlyTimeLabel({ source: 'caddo', time: '0005' }, now).short, '12:05 AM');
   // Undated live feed showing a clock later than now happened yesterday.
   assert.equal(ctx.friendlyTimeLabel({ source: 'caddo', time: '2350' }, now).short, 'Yesterday 11:50 PM');
@@ -858,6 +899,15 @@ test('near me keeps calls inside the circle, closest first', () => {
   assert.equal(ctx.incidentsNear([], [NaN, 1], 3).length, 0);
   assert.equal(ctx.formatMiles(0.05), 'Under 0.1 mi');
   assert.equal(ctx.formatMiles(2.345), '2.3 mi');
+});
+
+test('distances say which way in one plain word', () => {
+  const ctx = loadFunctions(['compassWord']);
+  const from = (lat, lon) => ctx.compassWord(32.5, -93.75, 32.5 + lat, -93.75 + lon);
+  assert.equal(from(0.1, 0), 'north');
+  assert.equal(from(-0.1, 0), 'south');
+  assert.equal(from(0, 0.1), 'east');
+  assert.equal(from(0, -0.1), 'west');
 });
 
 test('feed and status requests that never answer are aborted so polling continues', async () => {
@@ -984,27 +1034,16 @@ test('basemap failures step down: our copy, then the public server, then raster;
   assert.deepEqual(steps.splice(0), ['raster']);
 });
 
-test('opening History keeps the map where the visitor is looking', async () => {
-  const fits = [];
-  const ctx = loadFunctions(['loadHistory', 'refreshHistoryMapMarkers'], {
-    historyRequestId: 0, currentSource: 'caddo', historySelectedDate: '2026-09-04',
-    isoToday: '2026-09-04', historyDayCache: new Map(), historyBatchSize: 100,
-    URLSearchParams, showAllHistoryOnMap: true, currentFilter: 'all', currentUrgencyFilter: 'all',
-    currentHistoryIncidents: [], allHistoryIncidentsForDay: [], historyTotal: 0,
-    document: { getElementById: () => ({ innerHTML: '', classList: { contains: () => false, add() {}, remove() {} } }) },
-    updateHistoryPagination() {}, updateFilterButtonVisibility() {}, updateHistoryCount() {},
-    renderHistoryList() {}, getHistoryFilteredTotal: () => 2,
-    getHistoryPageData: items => ({ pageData: items, skipSort: false }),
-    getFilteredIncidents: items => items,
-    setMapMarkers: (items, options = {}) => fits.push(Boolean(options.fit)),
-    fetchHistoryApi: async () => response({ incidents: [incident, { ...incident, id: 2 }], total: 2 }),
-  });
+test('opening a day keeps the map where the visitor is looking', async () => {
+  // Any use of the map here would throw: there is none in this context.
+  const ctx = dayContext({ fetchHistoryApi: async () => response({ incidents: [incident, { ...incident, id: 2 }], total: 2 }) });
   await ctx.loadHistory('2026-09-04');
-  ctx.refreshHistoryMapMarkers();
-  ctx.showAllHistoryOnMap = false;
-  ctx.refreshHistoryMapMarkers();
-  assert.ok(fits.length >= 3);
-  assert.deepEqual(fits.filter(Boolean), [], 'History must not zoom the map to fit the day');
+  assert.equal(ctx.currentHistoryIncidents.length, 2);
+  assert.equal(ctx.dayError, false);
+  for (const name of ['renderCalls', 'setMapMarkers', 'showDay']) {
+    const start = html.indexOf(`function ${name}(`);
+    assert.doesNotMatch(html.slice(start, html.indexOf('\n    }', start)), /fitBounds|setView|flyTo/, `${name} must not move the map`);
+  }
 });
 
 test('basemap skips tile fades and pulses pause while the map moves', () => {
@@ -1048,7 +1087,7 @@ test('self-hosted tiles can live under a path on this site', () => {
   assert.ok(!pattern.test('https://louisiana911.com/base map'));
 });
 
-test('the site opens on a linked tab, else the visitor\'s last tab, else Caddo', () => {
+test('the site opens on a linked place, else the visitor\'s last place, else Caddo', () => {
   const start = html.indexOf('    const supportedSources =');
   const end = html.indexOf('\n', html.indexOf('    let currentSource =', start));
   const pick = (sourceFromUrl, { shared = null, remembered = null } = {}) => {
@@ -1068,22 +1107,20 @@ test('the site opens on a linked tab, else the visitor\'s last tab, else Caddo',
   // A stale or tampered saved value is ignored.
   assert.equal(pick(null, { remembered: 'sulphur' }), 'caddo');
   assert.equal(pick(null, { remembered: 'constructor' }), 'caddo');
-  // A link and a shared call both win over the saved tab.
+  // A link and a shared call both win over the saved place.
   assert.equal(pick('lafayette', { remembered: 'batonrouge' }), 'lafayette');
   assert.equal(pick(null, { shared: { id: 5 }, remembered: 'batonrouge' }), 'all');
   assert.match(html, /class="source-tab active"[^>]*data-source="caddo"/);
 });
 
-test('picking a tab saves it, including the tab a link already opened', () => {
+test('picking a place saves it, including the one a link already opened', () => {
   const saved = [];
   const ctx = loadFunctions(['applySourceFilter'], {
     supportedSources: new Set(['all', 'caddo', 'batonrouge', 'lafayette', 'neworleans', 'calcasieu']),
     LAST_SOURCE_KEY: 'louisiana911Source', currentSource: 'caddo',
     preferences: { set: (key, value) => saved.push([key, value]) },
-    document: { querySelectorAll: () => [], getElementById: () => null },
-    coverageIntro: null, historyPage: 1, historyCountsByMonth: new Map(), allHistoryIncidentsForDay: [],
-    leaveSharedIncidentView() {}, syncAgencyFilterGroupsToSource() {}, focusMapOnSourceSelection() {},
-    updateStatus() {}, updateIncidents() {}, loadHistory() {},
+    nearMode: false, isDelayedPlace: () => false, coverageIntro: null, historyCountsByMonth: new Map(),
+    closePlaceMenu() {}, leaveSharedIncidentView() {}, focusMapOnSourceSelection() {}, updateStatus() {}, loadView() {},
   });
   ctx.applySourceFilter('batonrouge');
   ctx.applySourceFilter('sulphur');
@@ -1094,13 +1131,13 @@ test('picking a tab saves it, including the tab a link already opened', () => {
   assert.equal(ctx.currentSource, 'calcasieu');
 });
 
-test('feed notices follow the open tab and clear when the feed recovers', async () => {
+test('feed notices follow the open place and clear when the feed recovers', async () => {
   const node = () => ({ children: [], append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; } });
   const el = Object.assign(node(), { hidden: true });
   let resized = 0;
-  const ctx = loadFunctions(['sourceMembers', 'renderFeedNotices'], {
-    currentSource: 'caddo', feedNoticeKey: '', normalizeSource: source => source,
+  const ctx = loadFunctions(['sourceMembers', 'feedSource', 'renderFeedNotices'], {
+    currentSource: 'caddo', nearMode: false, feedNoticeKey: '', normalizeSource: source => source,
     document: { getElementById: () => el, createElement: node },
     updateHeaderHeight() { resized += 1; },
   });

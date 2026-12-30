@@ -42,11 +42,13 @@ The Caddo, Baton Rouge, Lafayette, and New Orleans coverage URLs open directly i
 - **Striped red and white** — medical or EMS incidents
 - **Marker size** — larger markers indicate less precise placement; dashed outlines highlight approximate locations
 
-Single transparent triangles are the default. Settings includes a saved **Circle markers** option. Marker shape, dark/light appearance, map/list view, and the History map setting use localStorage on the same browser and site. Live incidents with 5 or more units pulse with an outline matching their shape; reduced-motion preferences keep the outline static.
+Single transparent triangles are the default. Settings includes a saved **Circle markers** option. Marker shape, dark/light appearance, list or map view on phones, the last place picked, and the **Map the whole day** setting use localStorage on the same browser and site. Live incidents with 5 or more units pulse with an outline matching their shape; reduced-motion preferences keep the outline static.
 
 Colors are a visual organization aid, not an official emergency classification.
 
-In History, **Major events 5+** beside the severity buttons filters the selected day to incidents with at least five recorded units. It combines with source, agency, and severity filters and applies to both the list and map. Historical major events pulse in either marker style; this does not mean the incident is still active. The collector preserves the highest observed unit count as assignments change. Older records use their saved unit count because earlier peaks cannot be reconstructed.
+**Right now** lists the calls still open. **Today** and the day buttons beside it list every call from that day, open or finished. New Orleans, Lake Charles and Sulphur post later, so they open on the newest day they have posted.
+
+**Filter** sorts calls into police, fire, medical and traffic (`callKind()` in `public/index.html`; `tests/kind_cases.json` holds real wording from every feed). **5 or more units** keeps calls with at least five recorded units. Both apply to the list and the map. Past calls with five or more units pulse in either marker style; this does not mean the incident is still active. The collector preserves the highest observed unit count as assignments change. Older records use their saved unit count because earlier peaks cannot be reconstructed.
 
 ## Important Limits
 
