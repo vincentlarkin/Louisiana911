@@ -1005,6 +1005,34 @@
       white-space: nowrap;
     }
 
+    .brand-text {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    /* How many calls: a small module next to the name */
+    .call-count {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      background: var(--bg-card);
+      line-height: 1.25;
+    }
+
+    .call-count strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+    .count-words { display: flex; flex-direction: column; min-width: 0; }
+    .count-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #count-label { font-size: 15px; font-weight: 600; }
+    #count-note { color: var(--text-dim); font-size: 13px; }
+    #count-note:empty { display: none; }
+
     .top-btn {
       display: inline-flex;
       flex: none;
@@ -1353,22 +1381,21 @@
     .dp-day.today { border-color: var(--link); }
     .dp-day.selected { background: var(--pick); color: #fff; }
 
-    /* The answer */
-    .answer { padding-top: 4px; }
-    .answer h2 { font-size: 27px; text-wrap: balance; }
-
+    /* Under the buttons: the count's small line on a phone, and Clear filter */
     .answer-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      min-height: 24px;
-      margin-top: 2px;
     }
 
-    /* Near me has no line under the count, so no gap for one */
-    .near-radius:not([hidden]) ~ .answer .answer-row { min-height: 0; }
-    .answer-sub { color: var(--text-dim); }
+    .answer-row[hidden] { display: none; }
+    .answer-sub { color: var(--text-dim); font-size: 15px; }
+
+    @media (min-width: 721px) {
+      .answer-sub,
+      .answer-row:has(#clear-filter[hidden]) { display: none; }
+    }
 
     .text-btn {
       display: inline-flex;
@@ -1554,6 +1581,8 @@
       color: var(--text-soft);
       font-size: 17px;
     }
+
+    .message-title { color: var(--text); font-size: 19px; font-weight: 700; }
 
     /* Filter */
     .filter-scroll {
@@ -1879,6 +1908,18 @@
       .list-heading { position: static; }
     }
 
+    /* Narrow tablets: icons only for Settings and About, so the count fits */
+    @media (min-width: 721px) and (max-width: 860px) {
+      .top-btn:not(.menu-btn) { padding: 0; }
+      .top-btn:not(.menu-btn) .top-btn-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+
     /* Phones: the calls or the map, one at a time, picked at the bottom. */
     @media (max-width: 720px) {
       /* Top bar: icons only, the words stay for screen readers */
@@ -1892,6 +1933,16 @@
         overflow: hidden;
         clip-path: inset(50%);
       }
+
+      /* The count is a line under the name */
+      .brand-text { flex-direction: column; align-items: flex-start; gap: 0; }
+      .header h1,
+      .header .brand-title { font-size: 19px; }
+      .call-count { gap: 4px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--text-soft); }
+      .call-count strong,
+      #count-label { font-size: 15px; }
+      #count-label { font-weight: 400; }
+      #count-note { display: none; }
 
       /* Severity guide in two columns */
       .legend-list { grid-template-columns: auto auto; gap: 5px 16px; font-size: 14px; }
@@ -1984,13 +2035,14 @@
       .logo-icon { display: none; }
       .header h1,
       .header .brand-title { font-size: 17px; }
+      .call-count strong,
+      #count-label { font-size: 13px; }
       .legend-list { gap: 5px 8px; padding: 0 10px 10px; }
       .legend-list li { gap: 6px; }
       .legend-toggle { padding: 0 10px; }
       .legend-most { display: none; }
       .header { padding-right: 12px; padding-left: 12px; }
       .side-controls { padding: 12px 12px 10px; }
-      .answer h2 { font-size: 24px; }
       .place-btn,
       .near-btn,
       .filter-toggle { gap: 6px; padding: 0 10px; font-size: 15px; }

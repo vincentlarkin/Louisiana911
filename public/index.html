@@ -85,7 +85,7 @@
        third-party CDN can't hold up or break the page. MapLibre's stylesheet
        and script load later, the first time the map is shown. -->
   <link rel="stylesheet" href="/vendor/leaflet@1.9.4/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=4.16.0" />
+  <link rel="stylesheet" href="styles.css?v=4.17.0" />
 </head>
 <body class="map-dark">
   <header class="header">
@@ -93,7 +93,14 @@
       <span class="logo-icon">
         <img class="logo-icon-img" src="images/louisiana911-icon-192.png" alt="">
       </span>
-      <h1>Louisiana 911</h1>
+      <div class="brand-text">
+        <h1>Louisiana 911</h1>
+        <!-- Screen readers get the same words from #answer in the sidebar. -->
+        <div class="call-count" id="call-count" aria-hidden="true">
+          <strong id="count-number" hidden></strong>
+          <span class="count-words"><span id="count-label">Loading calls…</span><span id="count-note"></span></span>
+        </div>
+      </div>
     </div>
     <button class="top-btn" id="settings-btn" type="button" title="Settings">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/></svg>
@@ -232,7 +239,7 @@
         <details class="info-maker">
           <summary class="info-maker-head">
             <img class="info-maker-emblem" src="images/vl-emblem.webp" alt="" width="36" height="54" loading="lazy" decoding="async">
-            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.16.0</span></span>
+            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.17.0</span></span>
             <svg class="info-maker-toggle" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="info-maker-links">
@@ -350,12 +357,10 @@
             </button>
             <div class="date-picker" id="date-picker" aria-hidden="true"></div>
           </div>
-          <div class="answer">
-            <h2 id="answer" aria-live="polite">Loading calls…</h2>
-            <div class="answer-row">
-              <p class="answer-sub"><span id="answer-note"></span><span id="updated-line" hidden>Updated <span id="last-update"></span></span></p>
-              <button class="text-btn" id="clear-filter" type="button" hidden>Clear filter</button>
-            </div>
+          <h2 class="sr-only" id="answer" aria-live="polite">Loading calls…</h2>
+          <div class="answer-row" id="answer-row" hidden>
+            <p class="answer-sub"><span id="answer-note"></span><span id="updated-line" hidden>Updated <span id="last-update"></span></span></p>
+            <button class="text-btn" id="clear-filter" type="button" hidden>Clear filter</button>
           </div>
         </div>
         <div class="incident-list" id="incident-list"></div>
@@ -2079,6 +2084,11 @@
     const answerEl = document.getElementById('answer');
     const answerNoteEl = document.getElementById('answer-note');
     const updatedLineEl = document.getElementById('updated-line');
+    const answerRow = document.getElementById('answer-row');
+    const callCountEl = document.getElementById('call-count');
+    const countNumberEl = document.getElementById('count-number');
+    const countLabelEl = document.getElementById('count-label');
+    const countNoteEl = document.getElementById('count-note');
     const placeBtn = document.getElementById('place-btn');
     const placeMenu = document.getElementById('place-menu');
     const placeNameEl = document.getElementById('place-name');
@@ -2177,6 +2187,29 @@
 
     function setText(element, text) {
       if (element && element.textContent !== text) element.textContent = text;
+    }
+
+    // The count in the top bar: "314" and "calls today". A problem has no number.
+    function countParts(problem, count) {
+      if (problem) return { number: '', label: problem.answer };
+      const text = answerText(count);
+      return { number: count.toLocaleString('en-US'), label: text.slice(text.indexOf(' ') + 1) };
+    }
+
+    function syncCallCount(problem, count) {
+      const { number, label } = countParts(problem, count);
+      callCountEl.hidden = Boolean(sharedIncidentView); // that page is about one call
+      countNumberEl.hidden = !number;
+      setText(countNumberEl, number);
+      setText(countLabelEl, label);
+      syncCountNote();
+    }
+
+    // The small line: in the top bar on a computer, above the list on a phone.
+    function syncCountNote() {
+      const note = updatedLineEl.hidden ? answerNoteEl.textContent : updatedLineEl.textContent;
+      setText(countNoteEl, note);
+      answerRow.hidden = !note && clearFilterBtn.hidden;
     }
 
     // The buttons above the list: what is picked, and what applies to this place.
@@ -2357,23 +2390,23 @@
       sideViews.list.scrollTop = 0; // short screens scroll the whole view
     });
 
-    function emptyMessage() {
+    function emptyMessage(title) {
       if (currentKind !== 'all' || currentLevel !== 'all') {
         return { text: 'Nothing matches your filter.', action: 'clear-filter', label: 'Clear filter' };
       }
-      const today = { action: 'today', label: 'See today’s calls' };
+      const today = { title, action: 'today', label: 'See today’s calls' };
       if (nearMode) {
         const bigger = [1, 3, 5, 10].find(miles => miles > nearbyRadiusMiles);
-        return { text: 'We cover Shreveport and Caddo, Baton Rouge, Lafayette, New Orleans, Lake Charles and Sulphur. Only the first three have live calls.',
+        return { title, text: 'We cover Shreveport and Caddo, Baton Rouge, Lafayette, New Orleans, Lake Charles and Sulphur. Only the first three have live calls.',
           ...(bigger ? { action: 'bigger', label: `Look within ${bigger} miles` } : mapMode === 'live' ? today : {}) };
       }
       if (mapMode === 'live') return today;
-      if (historySelectedDate === isoToday) return { action: 'yesterday', label: 'See yesterday’s calls' };
-      return { text: 'No calls are posted for this day.', ...(isDelayedPlace() ? {} : today) };
+      if (historySelectedDate === isoToday) return { title, action: 'yesterday', label: 'See yesterday’s calls' };
+      return { title, text: 'No calls are posted for this day.', ...(isDelayedPlace() ? {} : today) };
     }
 
-    function messageHtml({ text = '', action = '', label = '' }) {
-      return `<div class="list-message">${text ? `<p>${escapeHtml(text)}</p>` : ''}${action ? `<button class="btn primary" type="button" data-list-action="${action}">${escapeHtml(label)}</button>` : ''}</div>`;
+    function messageHtml({ title = '', text = '', action = '', label = '' }) {
+      return `<div class="list-message">${title ? `<p class="message-title">${escapeHtml(title)}</p>` : ''}${text ? `<p>${escapeHtml(text)}</p>` : ''}${action ? `<button class="btn primary" type="button" data-list-action="${action}">${escapeHtml(label)}</button>` : ''}</div>`;
     }
 
     function setListHtml(html) {
@@ -2393,12 +2426,13 @@
       setText(answerEl, problem ? problem.answer : answerText(calls.length));
       setText(answerNoteEl, problem ? '' : answerNote(base));
       updatedLineEl.hidden = Boolean(problem) || mapMode !== 'live' || nearMode || !document.getElementById('last-update').textContent;
+      syncCallCount(problem, calls.length);
       syncFilterPanel(base, calls.length);
       syncNearCircle();
       if (sharedIncidentView) return; // its page shows that one call until "All calls"
 
       if (problem) {
-        setListHtml(problem.answer.endsWith('…') ? '' : messageHtml(problem));
+        setListHtml(messageHtml({ title: problem.answer, ...problem }));
         renderPager(1);
         setMapMarkers(openCallIncident ? [openCallIncident] : []);
         syncSelectedMarker();
@@ -2412,7 +2446,7 @@
         ? 'New Orleans, Lake Charles and Sulphur post their calls later. Pick a day to see them. ' : '';
       setListHtml(calls.length
         ? `${html}<p class="list-foot">${later}Calls come from public feeds and can be late or incomplete. In an emergency, call 911.</p>`
-        : messageHtml(emptyMessage()));
+        : messageHtml(emptyMessage(answerText(0))));
       renderPager(pages);
 
       const wholeDay = mapMode !== 'history' || showAllHistoryOnMap;
@@ -2967,6 +3001,7 @@
           el.textContent = status.lastUpdateDisplay;
         }
         if (!viewProblem() && mapMode === 'live' && !nearMode) updatedLineEl.hidden = !el.textContent;
+        syncCountNote();
 
         // Helpful hover text
         if (status.lastUpdateTooltip) {
@@ -3668,7 +3703,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js?v=4.16.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('service-worker.js?v=4.17.0', { updateViaCache: 'none' })
           .then((registration) => registration.update())
           .catch((error) => {
             console.warn('Service worker registration failed:', error);

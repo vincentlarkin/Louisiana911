@@ -341,6 +341,21 @@ test('page buttons show the first, the last and the ones around this page', () =
   assert.match(ctx.pagerHtml(3, 3), /data-page="4" aria-label="Next page" disabled/);
 });
 
+test('the count sits in the top bar as a number and what it counts', () => {
+  const ctx = loadFunctions(['countParts', 'countPhrase', 'answerText'], {
+    currentLevel: 'all', currentKind: 'all', mapMode: 'live', nearMode: false, nearbyRadiusMiles: 3,
+    historySelectedDate: '2026-12-30', dayWords: () => ({ phrase: 'today' }),
+  });
+  const parts = (...args) => ({ ...ctx.countParts(...args) });
+  assert.deepEqual(parts(null, 14), { number: '14', label: 'calls right now' });
+  assert.deepEqual(parts(null, 0), { number: '0', label: 'calls right now' });
+  ctx.mapMode = 'history';
+  assert.deepEqual(parts(null, 1314), { number: '1,314', label: 'calls today' });
+  assert.deepEqual(parts({ answer: 'Could not load calls' }, 0), { number: '', label: 'Could not load calls' });
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  assert.match(header, /id="call-count"/);
+});
+
 test('calls never offer directions to the scene', () => {
   assert.doesNotMatch(callHtmlContext().callPopupHtml(incident), /directions|maps\/dir|google/i);
   assert.doesNotMatch(html, />\s*Directions|maps\/dir/i);
@@ -533,7 +548,7 @@ test('routine status polling leaves Today alone and reloads it at midnight', asy
     currentSource: 'all', isoToday: centralDate, historySelectedDate: centralDate,
     fetch: async () => response({ centralDate, feedRefreshedAt: '12:00', scrapeInterval: 60000 }),
     document: { getElementById: () => ({ classList: { contains: () => false } }) },
-    mapMode: 'history', nearMode: false, viewProblem: () => null, updatedLineEl: {}, renderCalls() {},
+    mapMode: 'history', nearMode: false, viewProblem: () => null, updatedLineEl: {}, syncCountNote() {}, renderCalls() {},
     setHistoryDate: (...args) => selected.push(args), renderDatePicker() {}, renderFeedNotices() {},
   });
   await ctx.updateStatus();
@@ -552,7 +567,7 @@ test('the update time is a 12-hour Central clock, wherever the visitor is', asyn
   const ctx = loadFunctions(['updateStatus'], {
     isoToday: '2026-09-05', historySelectedDate: '2026-09-05', mapMode: 'live', nearMode: false,
     viewProblem: () => null, updatedLineEl, fetch: async () => response(status),
-    document: { getElementById: () => lastUpdate }, renderFeedNotices() {},
+    document: { getElementById: () => lastUpdate }, renderFeedNotices() {}, syncCountNote() {},
   });
   await ctx.updateStatus();
   assert.equal(lastUpdate.textContent, '9:08 PM');
