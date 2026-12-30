@@ -87,7 +87,7 @@
   <link rel="preload" href="/fonts/space-grotesk-5.3.0/latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/fonts/space-grotesk-5.3.0/space-grotesk.css">
   <link rel="stylesheet" href="/vendor/leaflet@1.9.4/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=4.14.0" />
+  <link rel="stylesheet" href="styles.css?v=4.14.1" />
 </head>
 <body class="map-dark">
   <header class="header">
@@ -2165,6 +2165,8 @@
     function answerNote(base) {
       if (mapMode === 'live') return nearMode ? 'Right now, closest first' : '';
       if (historySelectedDate === isoToday && !isDelayedPlace()) {
+        // Open calls come from the live list, so without it there is nothing to count.
+        if (liveLoadedFor !== feedSource()) return 'Since midnight, not counting calls still open.';
         return `Since midnight. ${base.filter(isHappeningNow).length} still happening.`;
       }
       const date = dayWords(historySelectedDate).date;
@@ -3493,7 +3495,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js?v=4.14.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('service-worker.js?v=4.14.1', { updateViaCache: 'none' })
           .then((registration) => registration.update())
           .catch((error) => {
             console.warn('Service worker registration failed:', error);

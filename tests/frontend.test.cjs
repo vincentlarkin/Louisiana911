@@ -258,6 +258,20 @@ test('existing markers move, restyle and keep the newest details without duplica
   assert.equal(ctx.markers.size, 1);
 });
 
+test('Today only says how many calls are still happening once the live list has loaded', () => {
+  const ctx = loadFunctions(['answerNote', 'isHappeningNow', 'normalizeSource'], {
+    mapMode: 'history', nearMode: false, historySelectedDate: '2026-12-30', isoToday: '2026-12-30',
+    liveLoadedFor: '', feedSource: () => 'caddo', isDelayedPlace: () => false,
+  });
+  const ended = { ...incident, id: 2, is_active: 0 };
+  assert.equal(ctx.answerNote([ended]), 'Since midnight, not counting calls still open.');
+  ctx.liveLoadedFor = 'batonrouge';
+  assert.equal(ctx.answerNote([ended]), 'Since midnight, not counting calls still open.');
+  ctx.liveLoadedFor = 'caddo';
+  assert.equal(ctx.answerNote([ended]), 'Since midnight. 0 still happening.');
+  assert.equal(ctx.answerNote([ended, { ...incident, is_active: 1 }]), 'Since midnight. 1 still happening.');
+});
+
 // The feed-loading code with drawing stubbed out: `rendered` is what a redraw would show.
 function liveContext(extra = {}, names = []) {
   const requests = [];
