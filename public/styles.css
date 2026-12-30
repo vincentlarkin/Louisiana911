@@ -1388,10 +1388,12 @@
     .btn.primary { border-color: var(--pick); background: var(--pick); color: #fff; }
     .btn.primary:hover { background: #2f70e0; }
 
-    /* The list. The stripe is the severity color; the words repeat it. */
+    /* The list: one block per call. The edge, icon and tag are the severity color. */
     .incident-list {
       flex: 1;
       min-height: 0;
+      padding: 0 12px;
+      background: var(--bg-dark);
       overflow-y: auto;
       overscroll-behavior: contain;
       scrollbar-color: #3a3e4c transparent;
@@ -1401,32 +1403,34 @@
       position: sticky;
       top: 0;
       z-index: 1;
-      padding: 14px 16px 8px;
-      border-bottom: 1px solid var(--line);
-      background: var(--bg-panel);
+      margin: 0 -12px;
+      padding: 12px 16px 10px;
+      background: var(--bg-dark);
       color: var(--text-soft);
       font-size: 16px;
       font-weight: 700;
     }
 
-    .sev-high { --sev: #ff5c5c; }
-    .sev-medical { --sev: #ff8fa3; }
-    .sev-medium { --sev: #ffb830; }
-    .sev-low { --sev: #5a9dff; }
-    .sev-service { --sev: #00d17a; }
-    .sev-custody { --sev: #a4aab5; }
+
+    .sev-high { --sev: #ff5c5c; --sev-bg: rgba(255, 92, 92, 0.17); }
+    .sev-medical { --sev: #ff8fa3; --sev-bg: rgba(255, 143, 163, 0.17); }
+    .sev-medium { --sev: #ffb830; --sev-bg: rgba(255, 184, 48, 0.16); }
+    .sev-low { --sev: #6aa6ff; --sev-bg: rgba(90, 157, 255, 0.18); }
+    .sev-service { --sev: #00d17a; --sev-bg: rgba(0, 209, 122, 0.16); }
+    .sev-custody { --sev: #b4bac5; --sev-bg: rgba(164, 170, 181, 0.18); }
 
     .incident-card {
       position: relative;
       display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 2px;
+      align-items: flex-start;
+      gap: 12px;
       width: 100%;
-      padding: 13px 16px 13px 28px;
-      border: 0;
-      border-bottom: 1px solid var(--line);
-      background: transparent;
+      margin-bottom: 9px;
+      padding: 12px 13px 12px 17px;
+      overflow: hidden;
+      border: 1px solid #30343f;
+      border-radius: 10px;
+      background: #1a1d26;
       color: var(--text);
       text-align: left;
       cursor: pointer;
@@ -1435,15 +1439,39 @@
     .incident-card::before {
       content: '';
       position: absolute;
-      top: 14px;
-      bottom: 14px;
-      left: 14px;
-      width: 4px;
-      border-radius: 4px;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 5px;
       background: var(--sev);
     }
 
-    .incident-card:hover { background: var(--bg-hover); }
+    /* Medical is striped, as on the map */
+    .incident-card.sev-medical::before { background: repeating-linear-gradient(135deg, #ff3b3b 0 6px, #fff 6px 12px); }
+
+    .incident-card:first-child { margin-top: 12px; }
+    .incident-card:hover { border-color: #4a5060; background: #222632; }
+
+    .call-icon {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 9px;
+      background: var(--sev-bg);
+      color: var(--sev);
+    }
+
+    .call-icon .icon { width: 23px; height: 23px; }
+
+    .incident-body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
 
     .incident-header {
       display: flex;
@@ -1456,8 +1484,19 @@
     .incident-time { flex: none; color: var(--text-soft); font-weight: 600; }
     .incident-time.is-distance { color: var(--link); }
     .incident-location { color: var(--text-soft); overflow-wrap: anywhere; }
-    .incident-meta { color: var(--text-dim); }
-    .incident-severity { color: var(--sev); font-weight: 600; }
+    .incident-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; margin-top: 5px; color: var(--text-dim); }
+
+    .severity-tag {
+      display: inline-block;
+      flex: none;
+      padding: 2px 9px;
+      border-radius: 6px;
+      background: var(--sev-bg);
+      color: var(--sev);
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.4;
+    }
 
     /* 5 or more units: the siren, and brighter words */
     .big-icon { color: var(--fire); }
@@ -1465,11 +1504,47 @@
     .big-units .big-icon { width: 17px; height: 17px; }
     .incident-meta .big-units { vertical-align: bottom; }
 
-    .incident-card.is-found { background: var(--picked-row); }
+    .incident-card.is-found { border-color: var(--link); background: var(--picked-row); }
 
-    .list-more { padding: 16px; }
-    .list-more .btn { width: 100%; }
-    .list-foot { padding: 16px; color: var(--text-dim); font-size: 14px; }
+    .list-foot { padding: 6px 4px 16px; color: var(--text-dim); font-size: 14px; }
+
+    /* Page buttons, always in reach under the list */
+    .pager {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--line);
+      background: var(--bg-panel);
+    }
+
+    .pager[hidden] { display: none; }
+
+    .page-btn {
+      display: grid;
+      flex: 1 1 0;
+      place-items: center;
+      min-width: 0;
+      max-width: 48px;
+      min-height: 44px;
+      padding: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: var(--bg-card);
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* The arrows stay in the same spot on every page */
+    .page-btn:first-child { flex: 0 0 44px; margin-right: auto; }
+    .page-btn:last-child { flex: 0 0 44px; margin-left: auto; }
+    .page-btn:hover:not(:disabled) { background: var(--bg-hover); }
+    .page-btn[aria-current] { border-color: var(--pick); background: var(--pick); color: #fff; }
+    .page-btn:disabled { color: #5b6070; cursor: default; }
+    .page-gap { flex: 0 1 24px; color: var(--text-dim); text-align: center; }
 
     .list-message {
       display: flex;
@@ -1563,6 +1638,7 @@
 
     .back-btn { align-self: flex-start; min-height: 44px; padding: 0 16px 0 10px; gap: 4px; }
     .call-state { margin-top: 6px; font-size: 17px; }
+    .call-state .severity-tag { margin-right: 5px; }
 
     .call-facts {
       display: grid;
@@ -1570,6 +1646,13 @@
       gap: 12px 10px;
       font-size: 18px;
       line-height: 1.35;
+    }
+
+    #view-call .call-facts {
+      padding: 14px 16px;
+      border: 1px solid #30343f;
+      border-radius: 10px;
+      background: #1a1d26;
     }
 
     .call-facts dt { color: var(--text-dim); }
@@ -1868,7 +1951,8 @@
 
       /* Map: the same buttons on top, the map below them */
       body:not(.list-view):not(.call-open):not(.filter-open) .sidebar { flex: none; overflow: visible; z-index: 1100; }
-      body:not(.list-view):not(.call-open):not(.filter-open) .incident-list { display: none; }
+      body:not(.list-view):not(.call-open):not(.filter-open) .incident-list,
+      body:not(.list-view):not(.call-open):not(.filter-open) .pager { display: none; }
 
       /* A coverage page's card needs the corner the color key sits in */
       body:has(.coverage-intro:not([hidden])) .legend { display: none; }
@@ -1878,10 +1962,12 @@
       body.filter-open .view-switch { display: none; }
       body.filter-open .map-container,
       body.call-open.call-unmapped .map-container { display: none; }
-      body.call-open:not(.call-unmapped) .sidebar { flex: 0 1 auto; max-height: 66%; border-bottom: 1px solid var(--line); }
-      body.call-open .map-container { min-height: 34%; }
+      body.call-open:not(.call-unmapped) .sidebar { flex: 0 1 auto; max-height: 71%; border-bottom: 1px solid var(--line); }
+      body.call-open .map-container { min-height: 29%; }
       #view-call { gap: 12px; padding: 12px 16px; }
-      #view-call .call-facts { gap: 5px 10px; font-size: 17px; }
+      #view-call .call-facts { gap: 5px 10px; padding: 10px 12px; font-size: 17px; }
+      .incident-list { padding: 0 10px; }
+      .list-heading { margin: 0 -10px; }
       body.call-open .legend,
       body.call-open .coverage-intro,
       body.call-open .coverage-reopen,
@@ -1912,6 +1998,9 @@
       .day-strip .day-chip:nth-child(5) { display: none; }
       .day-row > .day-chip { width: 50px; }
       .incident-header { flex-wrap: wrap; gap: 0 12px; }
+      .incident-card { padding: 11px 10px 11px 15px; }
+      .call-icon { display: none; }
+      .pager { gap: 4px; padding: 8px 10px; }
       .call-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
       .call-facts dd { margin-bottom: 10px; }
       .date-picker { padding: 8px; }

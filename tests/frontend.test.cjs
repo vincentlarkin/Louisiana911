@@ -307,6 +307,40 @@ test('a call opened on the map has labeled facts and every action', () => {
   assert.doesNotMatch(ctx.callPopupHtml(call), /data-popup-action="list"/);
 });
 
+const pagerContext = (extra = {}) => loadFunctions(['pageCount', 'buildList', 'pageNumbers', 'pagerHtml'], {
+  CALLS_PER_PAGE: 25, mobileQuery: { matches: false }, createCallRow: call => `<row>${call.id}</row>`, listSections: calls => [{ title: '', calls }], ...extra,
+});
+
+test('the list comes in pages, and every call is on exactly one', () => {
+  const calls = Array.from({ length: 60 }, (_, id) => ({ id }));
+  const sections = list => [{ title: 'Evening', calls: list.slice(0, 40) }, { title: 'Morning', calls: list.slice(40, 40) }, { title: 'Overnight', calls: list.slice(40) }];
+  const ctx = pagerContext({ listSections: sections });
+  assert.equal(ctx.pageCount(calls), 3);
+  assert.equal(ctx.pageCount([]), 1);
+  const pages = [1, 2, 3].map(page => ctx.buildList(calls, page));
+  assert.deepEqual(pages.map(page => page.shown.length), [25, 25, 10]);
+  assert.deepEqual(pages.flatMap(page => [...page.shown]).map(call => call.id), calls.map(call => call.id));
+  // Page 2 ends one part of the day and starts the next, each with its heading.
+  assert.deepEqual([...pages[1].html.matchAll(/<h3.*?>(.*?)<\/h3>/g)].map(match => match[1]), ['Evening · 40 calls', 'Overnight · 20 calls']);
+  assert.doesNotMatch(html, /Show \$\{.*more/);
+});
+
+test('page buttons show the first, the last and the ones around this page', () => {
+  const ctx = pagerContext();
+  const numbers = (...args) => [...ctx.pageNumbers(...args)];
+  assert.deepEqual(numbers(1, 2, 1), [1, 2]);
+  assert.deepEqual(numbers(1, 19, 1), [1, 2, 3, 0, 19]);
+  assert.deepEqual(numbers(4, 19, 1), [1, 2, 3, 4, 5, 0, 19]);
+  assert.deepEqual(numbers(9, 19, 1), [1, 0, 8, 9, 10, 0, 19]);
+  assert.deepEqual(numbers(19, 19, 1), [1, 0, 17, 18, 19]);
+  assert.deepEqual(numbers(9, 19, 0), [1, 0, 9, 0, 19]);
+  const first = ctx.pagerHtml(1, 3);
+  assert.match(first, /data-page="0" aria-label="Previous page" disabled/);
+  assert.match(first, /data-page="1" aria-label="Page 1 of 3" aria-current="page">1</);
+  assert.match(first, /data-page="2" aria-label="Next page">/);
+  assert.match(ctx.pagerHtml(3, 3), /data-page="4" aria-label="Next page" disabled/);
+});
+
 test('calls never offer directions to the scene', () => {
   assert.doesNotMatch(callHtmlContext().callPopupHtml(incident), /directions|maps\/dir|google/i);
   assert.doesNotMatch(html, />\s*Directions|maps\/dir/i);

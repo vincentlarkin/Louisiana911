@@ -85,7 +85,7 @@
        third-party CDN can't hold up or break the page. MapLibre's stylesheet
        and script load later, the first time the map is shown. -->
   <link rel="stylesheet" href="/vendor/leaflet@1.9.4/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=4.15.0" />
+  <link rel="stylesheet" href="styles.css?v=4.16.0" />
 </head>
 <body class="map-dark">
   <header class="header">
@@ -164,7 +164,7 @@
         <div class="setting-item">
           <label class="setting-label" for="setting-show-all-history">
             <span class="setting-title">Map the whole day</span>
-            <span class="setting-desc">For Today and past days, put every call on the map, not only the ones listed so far.</span>
+            <span class="setting-desc">For Today and past days, put every call on the map, not only the page you are on.</span>
           </label>
           <label class="toggle-switch">
             <input type="checkbox" id="setting-show-all-history" checked>
@@ -232,7 +232,7 @@
         <details class="info-maker">
           <summary class="info-maker-head">
             <img class="info-maker-emblem" src="images/vl-emblem.webp" alt="" width="36" height="54" loading="lazy" decoding="async">
-            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.15.0</span></span>
+            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.16.0</span></span>
             <svg class="info-maker-toggle" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="info-maker-links">
@@ -359,6 +359,7 @@
           </div>
         </div>
         <div class="incident-list" id="incident-list"></div>
+        <nav class="pager" id="pager" aria-label="Pages of calls" hidden></nav>
       </div>
 
       <section class="side-view" id="view-filter" aria-labelledby="filter-title" hidden>
@@ -1127,9 +1128,8 @@
     let currentSort = 'recent'; // 'recent' | 'urgency'
     let mapMode = 'live'; // 'live' is Right now, 'history' is Today or a past day
     let nearMode = false; // Near me: every place's calls, inside a circle
-    // The list shows this many calls, then a "Show 40 more calls" button.
-    const LIST_STEP = 40;
-    let listLimit = LIST_STEP;
+    const CALLS_PER_PAGE = 25;
+    let listPage = 1;
     let lastListHtml = null;
 
     function buildIncidentListSignature(incidents, keyPrefix = '') {
@@ -2117,7 +2117,7 @@
     // Start the list again from the top, for a new place, day or filter.
     function resetList() {
       map.closePopup(callPopup);
-      listLimit = LIST_STEP;
+      listPage = 1;
       listEl.scrollTop = 0;
     }
 
@@ -2227,8 +2227,15 @@
       return text && isMajorEvent(incident, mapMode) ? `<span class="big-units" title="5 or more units">${BIG_ICON}${text}</span>` : text;
     }
 
-    // One call in the list: what, where, when, how serious and who. The thin
-    // stripe is the severity color; the word says the same for everyone.
+    const CALL_ICONS = {
+      police: 'M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z',
+      fire: 'M12 3c.5 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.3 1.5 1 2.2 1.8 2.5C10 9 10.5 5.5 12 3Z',
+      medical: 'M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5V4Z',
+      traffic: 'M5 11l1.6-4.3A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.2L19 11M4 11h16v6H4v-6ZM6 17v2M18 17v2M7.5 14h.01M16.5 14h.01',
+    };
+
+    // One call in the list, as its own block. The edge, the icon and the tag are
+    // the severity color; the icon is the type of call.
     function createCallRow(incident) {
       const sev = getSeverity(incident);
       const miles = nearMiles.get(incident.id);
@@ -2240,10 +2247,14 @@
       const byDistance = distance && mapMode === 'live';
       const [right, also] = byDistance ? [distance, time] : [time, distance];
       const who = [escapeHtml(also), escapeHtml(agencyShortName(incident)), unitsHtml(incident)].filter(Boolean).join(' · ');
+      const iconPath = CALL_ICONS[callKind(incident)] || CALL_ICONS.police;
       return `<button type="button" class="incident-card ${getSeverityClass(sev)}" data-id="${Number(incident.id)}">
-          <span class="incident-header"><strong class="incident-type">${escapeHtml(plainCase(incident.description || 'Call'))}</strong><span class="incident-time${byDistance ? ' is-distance' : ''}">${escapeHtml(right)}</span></span>
-          <span class="incident-location">${escapeHtml(whereText(incident))}</span>
-          <span class="incident-meta"><span class="incident-severity">${escapeHtml(severityLabel(sev))}</span>${who ? ` · ${who}` : ''}</span>
+          <span class="call-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPath}"/></svg></span>
+          <span class="incident-body">
+            <span class="incident-header"><strong class="incident-type">${escapeHtml(plainCase(incident.description || 'Call'))}</strong><span class="incident-time${byDistance ? ' is-distance' : ''}">${escapeHtml(right)}</span></span>
+            <span class="incident-location">${escapeHtml(whereText(incident))}</span>
+            <span class="incident-meta"><span class="severity-tag">${escapeHtml(severityLabel(sev))}</span>${who ? `<span>${who}</span>` : ''}</span>
+          </span>
         </button>`;
     }
 
@@ -2283,11 +2294,19 @@
       return hour >= 17 ? 'evening' : hour >= 12 ? 'afternoon' : hour >= 6 ? 'morning' : 'overnight';
     }
 
-    // Lists up to `limit` calls in section order, and returns them with the HTML.
-    function buildList(calls, limit) {
+    function pageCount(calls) {
+      return Math.max(1, Math.ceil(calls.length / CALLS_PER_PAGE));
+    }
+
+    // One page of calls in section order, and its HTML. A section that runs over
+    // several pages has its heading on each.
+    function buildList(calls, page) {
       const shown = [];
+      const end = page * CALLS_PER_PAGE;
+      let before = 0;
       const html = listSections(calls).filter(section => section.calls.length).map((section) => {
-        const rows = section.calls.slice(0, Math.max(0, limit - shown.length));
+        const rows = section.calls.slice(Math.max(0, end - CALLS_PER_PAGE - before), Math.max(0, end - before));
+        before += section.calls.length;
         if (!rows.length) return '';
         shown.push(...rows);
         const count = `${section.calls.length} ${section.calls.length === 1 ? 'call' : 'calls'}`;
@@ -2295,6 +2314,48 @@
       }).join('');
       return { html, shown };
     }
+
+    // The page numbers to offer: the first, the last and those around this one.
+    // A 0 stands for a gap.
+    function pageNumbers(page, pages, around) {
+      const near = around * 2 + 1;
+      const from = Math.min(Math.max(1, page - around), Math.max(1, pages - near + 1));
+      const picked = new Set([1, pages]);
+      for (let n = from; n < from + near && n <= pages; n += 1) picked.add(n);
+      return [...picked].sort((a, b) => a - b).flatMap((n, index, all) => {
+        const skipped = index ? n - all[index - 1] - 1 : 0;
+        return skipped > 1 ? [0, n] : skipped === 1 ? [n - 1, n] : [n];
+      });
+    }
+
+    function pagerHtml(page, pages) {
+      const arrow = (to, label, path) => `<button class="page-btn" type="button" data-page="${to}" aria-label="${label}"${to < 1 || to > pages ? ' disabled' : ''}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
+      const numbers = pageNumbers(page, pages, mobileQuery.matches ? 0 : 1).map(n => (n
+        ? `<button class="page-btn" type="button" data-page="${n}" aria-label="Page ${n} of ${pages}"${n === page ? ' aria-current="page"' : ''}>${n}</button>`
+        : '<span class="page-gap" aria-hidden="true">…</span>'));
+      return `${arrow(page - 1, 'Previous page', 'm15 6-6 6 6 6')}${numbers.join('')}${arrow(page + 1, 'Next page', 'm9 6 6 6-6 6')}`;
+    }
+
+    const pagerEl = document.getElementById('pager');
+    let lastPagerHtml = null;
+    function renderPager(pages) {
+      const html = pages > 1 ? pagerHtml(listPage, pages) : '';
+      pagerEl.hidden = !html;
+      if (html === lastPagerHtml) return;
+      lastPagerHtml = html;
+      const hadFocus = pagerEl.contains(document.activeElement);
+      pagerEl.innerHTML = html;
+      if (hadFocus) pagerEl.querySelector('[aria-current]')?.focus({ preventScroll: true });
+    }
+
+    pagerEl.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-page]');
+      if (!button) return;
+      listPage = Number(button.dataset.page);
+      renderCalls();
+      listEl.scrollTop = 0;
+      sideViews.list.scrollTop = 0; // short screens scroll the whole view
+    });
 
     function emptyMessage() {
       if (currentKind !== 'all' || currentLevel !== 'all') {
@@ -2338,20 +2399,21 @@
 
       if (problem) {
         setListHtml(problem.answer.endsWith('…') ? '' : messageHtml(problem));
+        renderPager(1);
         setMapMarkers(openCallIncident ? [openCallIncident] : []);
         syncSelectedMarker();
         return;
       }
 
-      const { html, shown } = buildList(calls, listLimit);
-      const left = calls.length - shown.length;
-      const more = left > 0
-        ? `<div class="list-more"><button class="btn" type="button" data-list-action="more">Show ${Math.min(left, LIST_STEP)} more ${left === 1 ? 'call' : 'calls'}</button></div>` : '';
+      const pages = pageCount(calls);
+      listPage = Math.min(listPage, pages);
+      const { html, shown } = buildList(calls, listPage);
       const later = feedSource() === 'all' && mapMode === 'live' && !nearMode
         ? 'New Orleans, Lake Charles and Sulphur post their calls later. Pick a day to see them. ' : '';
       setListHtml(calls.length
-        ? `${html}${more}<p class="list-foot">${later}Calls come from public feeds and can be late or incomplete. In an emergency, call 911.</p>`
+        ? `${html}<p class="list-foot">${later}Calls come from public feeds and can be late or incomplete. In an emergency, call 911.</p>`
         : messageHtml(emptyMessage()));
+      renderPager(pages);
 
       const wholeDay = mapMode !== 'history' || showAllHistoryOnMap;
       const mapped = wholeDay ? calls : shown;
@@ -2378,12 +2440,7 @@
         return;
       }
       const action = event.target.closest('[data-list-action]')?.dataset.listAction;
-      if (action === 'more') {
-        const next = listLimit;
-        listLimit += LIST_STEP;
-        renderCalls();
-        listEl.querySelectorAll('.incident-card')[next]?.focus({ preventScroll: true });
-      } else if (action === 'clear-filter') {
+      if (action === 'clear-filter') {
         clearFilters();
       } else if (action === 'today' || action === 'yesterday') {
         showDay(action === 'today' ? isoToday : isoDaysBefore(isoToday, 1));
@@ -2445,7 +2502,7 @@
 
     function callStateHtml(incident) {
       const sev = getSeverity(incident);
-      return `<span class="incident-severity ${getSeverityClass(sev)}">${escapeHtml(severityLabel(sev))}</span> · ${escapeHtml(callStatusText(incident))}`;
+      return `<span class="severity-tag ${getSeverityClass(sev)}">${escapeHtml(severityLabel(sev))}</span> ${escapeHtml(callStatusText(incident))}`;
     }
 
     // The same labels wherever a call is opened: the sidebar and the map popup.
@@ -2594,14 +2651,14 @@
       else showInList(popupCall);
     });
 
-    // Scroll the list to a call, loading more of the list when it is further down.
+    // Turn to the page a call is on, and scroll to it.
     function showInList(incident) {
       map.closePopup(callPopup);
       if (sideView !== 'list') setSideView('list');
       if (mobileQuery.matches) setViewMode('list', { persist: false });
       const calls = listSections(sortIncidents(getViewCalls().filter(call => matchesFilters(call)))).flatMap(section => section.calls);
       const index = calls.findIndex(call => call.id === incident.id);
-      while (listLimit <= index) listLimit += LIST_STEP;
+      if (index >= 0) listPage = Math.floor(index / CALLS_PER_PAGE) + 1;
       renderCalls();
       const card = listEl.querySelector(`[data-id="${incident.id}"]`);
       if (!card) return;
@@ -3611,7 +3668,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js?v=4.15.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('service-worker.js?v=4.16.0', { updateViaCache: 'none' })
           .then((registration) => registration.update())
           .catch((error) => {
             console.warn('Service worker registration failed:', error);
