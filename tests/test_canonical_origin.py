@@ -284,7 +284,7 @@ class CanonicalOriginTests(unittest.TestCase):
         self.assertEqual(200, response.status_code)
         self.assertIn("iconSize: [36, 36]", html)
         self.assertIn("keyboard: true", html)
-        self.assertIn("openCall(marker.incidentData", html)
+        self.assertIn("openCallPopup(marker.incidentData)", html)
         self.assertIn("const marker = L.marker(incidentCoordinatePair(incident)", html)
 
     def test_incident_share_route_has_breaking_metadata_and_embedded_incident(self):

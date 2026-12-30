@@ -153,7 +153,7 @@ test('delayed calls sort by original date across midnight and display Louisiana 
   assert.equal(ctx.friendlyTimeLabel(newer, now).short, 'Sep 3, 12:10 AM');
 });
 
-test('places that post later are never labeled as happening now', () => {
+test('places that post later are never labeled as active', () => {
   const ctx = loadFunctions(['normalizeSource', 'isHappeningNow', 'callStatusText', 'placeInfo', 'feedName', 'formatUnitCount']);
   for (const source of ['lakecharles', 'sulphur', 'neworleans']) {
     const call = { source, is_active: 1, units: 10 }; // New Orleans' newest calls keep is_active = 1
@@ -165,7 +165,7 @@ test('places that post later are never labeled as happening now', () => {
   assert.match(ctx.placeInfo('calcasieu').delay, /24 hours later/);
   assert.match(ctx.placeInfo('neworleans').delay, /once a day/);
   assert.equal(ctx.placeInfo('caddo').delay || '', '');
-  assert.equal(ctx.callStatusText({ source: 'caddo', is_active: 1 }), 'Happening now');
+  assert.equal(ctx.callStatusText({ source: 'caddo', is_active: 1 }), 'Active');
   assert.equal(ctx.callStatusText({ source: 'caddo', is_active: 0 }), 'Ended');
   assert.equal(ctx.formatUnitCount(0), 'Units not listed');
 });
@@ -264,12 +264,72 @@ test('Today only says how many calls are still happening once the live list has 
     liveLoadedFor: '', feedSource: () => 'caddo', isDelayedPlace: () => false,
   });
   const ended = { ...incident, id: 2, is_active: 0 };
-  assert.equal(ctx.answerNote([ended]), 'Since midnight, not counting calls still open.');
+  assert.equal(ctx.answerNote([ended]), 'Since midnight · active calls unavailable');
   ctx.liveLoadedFor = 'batonrouge';
-  assert.equal(ctx.answerNote([ended]), 'Since midnight, not counting calls still open.');
+  assert.equal(ctx.answerNote([ended]), 'Since midnight · active calls unavailable');
   ctx.liveLoadedFor = 'caddo';
-  assert.equal(ctx.answerNote([ended]), 'Since midnight. 0 still happening.');
-  assert.equal(ctx.answerNote([ended, { ...incident, is_active: 1 }]), 'Since midnight. 1 still happening.');
+  assert.equal(ctx.answerNote([ended]), 'Since midnight · 0 active');
+  assert.equal(ctx.answerNote([ended, { ...incident, is_active: 1 }]), 'Since midnight · 1 active');
+});
+
+const callHtmlContext = (extra = {}, names = []) => loadFunctions(['escapeHtml', 'formatUnitCount', 'incidentUnitLabel', 'plainUnitText',
+  'isMajorEvent', 'unitsHtml', 'callStateHtml', 'callFactsHtml', 'callPopupHtml', ...names], {
+  UNIT_PULSE_THRESHOLD: 5, BIG_ICON: '<svg></svg>', mapMode: 'live', sharedIncidentView: null,
+  hasValidLocation: () => true, isApproximateLocation: () => false, incidentCoordinatePair: i => [i.latitude, i.longitude],
+  whereText: i => i.street, friendlyTimeLabel: () => ({ long: 'Today at 12:00 PM' }), agencyPlainName: i => i.agency,
+  feedName: () => 'Caddo 911', plainCase: text => text, getSeverity: () => 'high', getSeverityClass: () => 'sev-high',
+  severityLabel: () => 'Serious', callStatusText: () => 'Active', getIncidentShareId: () => 'abc', findCall: () => incident,
+  nearbyReportUrl: (lat, lon) => `nearby:${lat},${lon}`, ...extra,
+});
+
+test('calls with 5 or more units are marked, by the same rule that makes them pulse on the map', () => {
+  const ctx = callHtmlContext();
+  assert.match(ctx.unitsHtml({ units: 5 }), /big-units.*5\u00a0units/);
+  assert.equal(ctx.unitsHtml({ units: 4 }), '4\u00a0units');
+  assert.equal(ctx.unitsHtml({ units: 0 }), '');
+  const shrank = { units: 2, peak_units: 6, is_active: 0 };
+  assert.doesNotMatch(ctx.unitsHtml(shrank), /big-units/);
+  ctx.mapMode = 'history'; // a day's list goes by the most units a call ever had
+  assert.match(ctx.unitsHtml(shrank), /big-units/);
+});
+
+test('a call opened on the map has labeled facts and every action', () => {
+  const ctx = callHtmlContext();
+  const call = { ...incident, agency: 'Shreveport <Police>', units: 7 };
+  const popup = ctx.callPopupHtml(call);
+  assert.deepEqual([...popup.matchAll(/<dt>(.*?)<\/dt>/g)].map(match => match[1]), ['Location', 'Time', 'Agency', 'Units']);
+  assert.match(popup, /Shreveport &lt;Police&gt;/);
+  assert.match(popup, /<dd><span class="big-units".*?>7<\/span><\/dd>/);
+  assert.match(popup, /nearby:32.5,-93.7/);
+  assert.match(popup, /data-popup-action="share"/);
+  assert.match(popup, /data-popup-action="list"/);
+  ctx.findCall = () => undefined; // it ended and left the list
+  assert.doesNotMatch(ctx.callPopupHtml(call), /data-popup-action="list"/);
+});
+
+test('calls never offer directions to the scene', () => {
+  assert.doesNotMatch(callHtmlContext().callPopupHtml(incident), /directions|maps\/dir|google/i);
+  assert.doesNotMatch(html, />\s*Directions|maps\/dir/i);
+});
+
+test('a refresh updates an open popup only when the call changed', () => {
+  const drawn = [];
+  const call = { ...incident, units: 2 };
+  const ctx = callHtmlContext({
+    popupCall: call, popupHtml: '', endedCalls: new Map(), findCall: () => ctx.latest, latest: { ...call },
+    callPopup: { setLatLng() { return this; }, setContent(html) { drawn.push(html); return this; } },
+  }, ['refreshCallPopup']);
+  ctx.popupHtml = ctx.callPopupHtml(call);
+  ctx.refreshCallPopup();
+  assert.equal(drawn.length, 0);
+  ctx.latest = { ...call, units: 6 };
+  ctx.refreshCallPopup();
+  assert.equal(drawn.length, 1);
+  assert.match(drawn[0], /big-units/);
+  ctx.latest = undefined;
+  ctx.endedCalls.set(call.id, { ...call, units: 6, is_active: 0 });
+  ctx.refreshCallPopup();
+  assert.equal(ctx.popupCall.is_active, 0);
 });
 
 // The feed-loading code with drawing stubbed out: `rendered` is what a redraw would show.

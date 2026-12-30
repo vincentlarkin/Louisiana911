@@ -81,13 +81,11 @@
        while the page loads instead of after the app script runs. MapLibre
        fetches with CORS, so the preconnect must be crossorigin to be reused. -->
   <link rel="preconnect" href="https://tiles.versatiles.org" crossorigin>
-  <!-- Map code, styles and the font are served from this site, so a slow or
-       blocked third-party CDN can't hold up or break the page. MapLibre's
-       stylesheet and script load later, the first time the map is shown. -->
-  <link rel="preload" href="/fonts/space-grotesk-5.3.0/latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/fonts/space-grotesk-5.3.0/space-grotesk.css">
+  <!-- Map code and styles are served from this site, so a slow or blocked
+       third-party CDN can't hold up or break the page. MapLibre's stylesheet
+       and script load later, the first time the map is shown. -->
   <link rel="stylesheet" href="/vendor/leaflet@1.9.4/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=4.14.1" />
+  <link rel="stylesheet" href="styles.css?v=4.15.0" />
 </head>
 <body class="map-dark">
   <header class="header">
@@ -97,8 +95,18 @@
       </span>
       <h1>Louisiana 911</h1>
     </div>
-    <a class="reports-link" href="/reports/">Reports</a>
-    <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu">Menu</button>
+    <button class="top-btn" id="settings-btn" type="button" title="Settings">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/></svg>
+      <span class="top-btn-label">Settings</span>
+    </button>
+    <a class="top-btn" href="/about/" title="About and contact">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <span class="top-btn-label">About</span>
+    </a>
+    <button class="top-btn menu-btn" id="menu-btn" type="button" title="Menu" aria-expanded="false" aria-controls="site-menu">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <span class="top-btn-label">Menu</span>
+    </button>
     <nav class="site-menu" id="site-menu" aria-label="Menu" hidden>
       <a class="menu-row" href="/reports/">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -106,19 +114,11 @@
       </a>
       <button class="menu-row" type="button" data-opens="sources">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>
-        Where the calls come from
+        Data sources
       </button>
       <a class="menu-row" href="/coverage/">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4ZM9 4v13.5M15 6.5V20"/></svg>
         Coverage map
-      </a>
-      <button class="menu-row" type="button" data-opens="settings">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/></svg>
-        Settings
-      </button>
-      <a class="menu-row" href="/about/">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-        About and contact
       </a>
       <p class="menu-note">In an emergency, call <strong>911</strong>.</p>
     </nav>
@@ -183,7 +183,7 @@
         <header class="info-header">
           <img src="images/louisiana911-mark.png" alt="" class="info-logo" width="44" height="44" decoding="async">
           <div>
-            <h3 id="info-title">Where the calls come from</h3>
+            <h3 id="info-title">Data sources</h3>
             <p class="info-tagline">Public feeds from cities, parishes and police.</p>
           </div>
         </header>
@@ -232,7 +232,7 @@
         <details class="info-maker">
           <summary class="info-maker-head">
             <img class="info-maker-emblem" src="images/vl-emblem.webp" alt="" width="36" height="54" loading="lazy" decoding="async">
-            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.14.0</span></span>
+            <span class="info-maker-text"><span class="info-maker-name">Made by <strong>Vincent Larkin</strong></span><span class="info-version">Version 4.15.0</span></span>
             <svg class="info-maker-toggle" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="info-maker-links">
@@ -284,18 +284,22 @@
   <main class="main-container">
     <div class="map-container">
       <div id="map"></div>
-      <div class="legend" id="legend">
-        <ul class="legend-list" id="legend-list" hidden>
+      <section class="legend" id="legend" aria-label="Severity guide">
+        <button class="legend-toggle" id="legend-toggle" type="button" aria-expanded="true" aria-controls="legend-list">
+          Severity guide
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <ul class="legend-list" id="legend-list">
           <li><span class="swatch sev-high" aria-hidden="true"></span>Serious</li>
           <li><span class="swatch sev-medical" aria-hidden="true"></span>Medical</li>
           <li><span class="swatch sev-medium" aria-hidden="true"></span>Moderate</li>
           <li><span class="swatch sev-low" aria-hidden="true"></span>Minor</li>
-          <li><span class="swatch sev-service" aria-hidden="true"></span>Service call</li>
+          <li><span class="swatch sev-service" aria-hidden="true"></span>Service</li>
           <li><span class="swatch sev-custody" aria-hidden="true"></span>Custody</li>
-          <li class="legend-note">A bigger, dashed shape means the exact spot is not known.</li>
+          <li class="legend-extra"><svg class="icon big-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18v-5a5 5 0 0 1 10 0v5M5 21h14v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v1ZM12 2.5v2M4.5 5.5 6 7M19.5 5.5 18 7M2.5 12h1.5M20 12h1.5"/></svg>5+ units</li>
+          <li class="legend-extra"><svg class="legend-approx" viewBox="0 0 28 28" aria-hidden="true"><polygon points="14,3 26,25 2,25"/><circle cx="14" cy="14" r="11"/></svg><span>Approx<span class="legend-most">imate</span><span class="legend-more"> location</span></span></li>
         </ul>
-        <button class="legend-toggle" id="legend-toggle" type="button" aria-expanded="false" aria-controls="legend-list">What the colors mean</button>
-      </div>
+      </section>
       <button class="location-btn" id="location-btn" type="button" title="Show my location" aria-label="Show my location on the map">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>
       </button>
@@ -333,7 +337,7 @@
               <span id="filter-label">Filter</span>
             </button>
           </div>
-          <div class="segmented near-radius" id="near-radius" role="group" aria-label="How far to look" hidden>
+          <div class="segmented near-radius" id="near-radius" role="group" aria-label="Search radius" hidden>
             <button type="button" data-radius="1" aria-pressed="false">1 mi</button>
             <button type="button" data-radius="3" aria-pressed="true">3 mi</button>
             <button type="button" data-radius="5" aria-pressed="false">5 mi</button>
@@ -361,9 +365,9 @@
         <div class="filter-scroll">
           <h2 class="sr-only" id="filter-title" tabindex="-1">Filter calls</h2>
           <fieldset class="filter-group" id="filter-kind">
-            <legend>What kind of call?</legend>
+            <legend>Call type</legend>
             <div class="filter-options">
-              <button type="button" class="filter-option" data-filter="all" aria-pressed="true"><span>All kinds</span><span class="filter-count"></span></button>
+              <button type="button" class="filter-option" data-filter="all" aria-pressed="true"><span>All types</span><span class="filter-count"></span></button>
               <button type="button" class="filter-option" data-filter="police" aria-pressed="false"><span>Police</span><span class="filter-count"></span></button>
               <button type="button" class="filter-option" data-filter="fire" aria-pressed="false"><span>Fire</span><span class="filter-count"></span></button>
               <button type="button" class="filter-option" data-filter="medical" aria-pressed="false"><span>Medical</span><span class="filter-count"></span></button>
@@ -371,15 +375,15 @@
             </div>
           </fieldset>
           <fieldset class="filter-group" id="filter-level">
-            <legend>How serious?</legend>
+            <legend>Severity</legend>
             <div class="filter-options">
-              <button type="button" class="filter-option" data-urgency="all" aria-pressed="true"><span>Everything</span><span class="filter-count"></span></button>
-              <button type="button" class="filter-option" data-urgency="serious" aria-pressed="false"><span>Serious only</span><span class="filter-count"></span></button>
-              <button type="button" class="filter-option" data-urgency="big" aria-pressed="false"><span>5 or more units</span><span class="filter-count"></span></button>
+              <button type="button" class="filter-option" data-urgency="all" aria-pressed="true"><span>All levels</span><span class="filter-count"></span></button>
+              <button type="button" class="filter-option" data-urgency="serious" aria-pressed="false"><span>Serious</span><span class="filter-count"></span></button>
+              <button type="button" class="filter-option" data-urgency="big" aria-pressed="false"><span class="big-units"><svg class="icon big-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18v-5a5 5 0 0 1 10 0v5M5 21h14v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v1ZM12 2.5v2M4.5 5.5 6 7M19.5 5.5 18 7M2.5 12h1.5M20 12h1.5"/></svg>5+ units</span><span class="filter-count"></span></button>
             </div>
           </fieldset>
           <fieldset class="filter-group" id="filter-sort">
-            <legend>What comes first?</legend>
+            <legend>Sort by</legend>
             <div class="filter-options">
               <button type="button" class="filter-option" data-sort="recent" aria-pressed="true"><span id="sort-first-label">Newest</span></button>
               <button type="button" class="filter-option" data-sort="urgency" aria-pressed="false"><span>Most serious</span></button>
@@ -404,10 +408,9 @@
         <dl class="call-facts" id="call-facts"></dl>
         <div class="call-actions">
           <button class="btn primary" id="call-share" type="button">Share</button>
-          <a class="btn" id="call-directions" href="#" target="_blank" rel="noopener noreferrer">Directions</a>
         </div>
         <div class="call-links">
-          <a class="text-btn" id="call-nearby" href="/reports/">Past calls near here</a>
+          <a class="text-btn" id="call-nearby" href="/reports/">Past calls nearby</a>
           <button class="text-btn" id="call-copy" type="button">Copy link</button>
         </div>
       </section>
@@ -1532,7 +1535,7 @@
       const source = normalizeSource(incident?.source);
       if (source === 'neworleans') return 'Posted once a day';
       if (DELAYED_CLOSED_SOURCES.has(source)) return 'Posted 24 hours later';
-      return isHappeningNow(incident) ? 'Happening now' : 'Ended';
+      return isHappeningNow(incident) ? 'Active' : 'Ended';
     }
 
     function compassWord(lat1, lon1, lat2, lon2) {
@@ -1658,10 +1661,6 @@
     function googleMapsUrl(lat, lng) {
       const q = `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
-    }
-
-    function directionsUrl(lat, lng) {
-      return `https://www.google.com/maps/dir/?api=1&destination=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
     }
 
     function escapeHtml(value) {
@@ -1897,7 +1896,7 @@
         const activeIncident = marker.incidentData || incident;
         window.open(googleMapsUrl(activeIncident.latitude, activeIncident.longitude), '_blank', 'noopener,noreferrer');
       });
-      marker.on('click', () => openCall(marker.incidentData, { fromMap: true, takeFocus: false }));
+      marker.on('click', () => openCallPopup(marker.incidentData));
       marker.incidentData = incident;
       marker.incidentMode = mode;
       marker.renderSignature = buildIncidentListSignature([incident], mode);
@@ -2005,6 +2004,7 @@
 
     // Settings modal
     const settingsModal = document.getElementById('settings-modal');
+    const settingsBtn = document.getElementById('settings-btn');
     const settingsClose = document.getElementById('settings-close');
     const showAllHistoryToggle = document.getElementById('setting-show-all-history');
 
@@ -2038,7 +2038,7 @@
       const next = typeof forceOpen === 'boolean' ? forceOpen : !settingsModal.classList.contains('open');
       settingsModal.classList.toggle('open', next);
       settingsModal.setAttribute('aria-hidden', String(!next));
-      (next ? settingsClose : menuBtn).focus({ preventScroll: true });
+      (next ? settingsClose : settingsBtn).focus({ preventScroll: true });
       syncModalOpenState();
     };
     
@@ -2116,6 +2116,7 @@
 
     // Start the list again from the top, for a new place, day or filter.
     function resetList() {
+      map.closePopup(callPopup);
       listLimit = LIST_STEP;
       listEl.scrollTop = 0;
     }
@@ -2136,8 +2137,8 @@
       const failed = { answer: 'Could not load calls', text: 'Check your connection, then try again.', action: 'retry', label: 'Try again' };
       if (nearMode && !latestUserLatLng) {
         return nearProblem
-          ? { answer: 'We can’t find you', text: nearProblem, action: 'near', label: 'Try again' }
-          : { answer: 'Finding you…' };
+          ? { answer: 'Location unavailable', text: nearProblem, action: 'near', label: 'Try again' }
+          : { answer: 'Getting your location…' };
       }
       if (mapMode === 'history') {
         if (dayLoadedFor === dayKey()) return null;
@@ -2163,11 +2164,11 @@
     }
 
     function answerNote(base) {
-      if (mapMode === 'live') return nearMode ? 'Right now, closest first' : '';
+      if (mapMode === 'live') return '';
       if (historySelectedDate === isoToday && !isDelayedPlace()) {
         // Open calls come from the live list, so without it there is nothing to count.
-        if (liveLoadedFor !== feedSource()) return 'Since midnight, not counting calls still open.';
-        return `Since midnight. ${base.filter(isHappeningNow).length} still happening.`;
+        if (liveLoadedFor !== feedSource()) return 'Since midnight · active calls unavailable';
+        return `Since midnight · ${base.filter(isHappeningNow).length} active`;
       }
       const date = dayWords(historySelectedDate).date;
       const stillPosting = feedSource() === 'calcasieu' && historySelectedDate === latestPublishedDay(currentIncidents);
@@ -2220,6 +2221,12 @@
       historyDateBtn.classList.toggle('active', !days.includes(historySelectedDate));
     }
 
+    // Calls with 5 or more units pulse on the map. Everywhere else they get this mark.
+    const BIG_ICON = '<svg class="icon big-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18v-5a5 5 0 0 1 10 0v5M5 21h14v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v1ZM12 2.5v2M4.5 5.5 6 7M19.5 5.5 18 7M2.5 12h1.5M20 12h1.5"/></svg>';
+    function unitsHtml(incident, text = escapeHtml(plainUnitText(incident))) {
+      return text && isMajorEvent(incident, mapMode) ? `<span class="big-units" title="5 or more units">${BIG_ICON}${text}</span>` : text;
+    }
+
     // One call in the list: what, where, when, how serious and who. The thin
     // stripe is the severity color; the word says the same for everyone.
     function createCallRow(incident) {
@@ -2232,11 +2239,11 @@
       // What the list is sorted by goes on the right: closest first, or newest.
       const byDistance = distance && mapMode === 'live';
       const [right, also] = byDistance ? [distance, time] : [time, distance];
-      const who = [also, agencyShortName(incident), plainUnitText(incident)].filter(Boolean).join(' · ');
+      const who = [escapeHtml(also), escapeHtml(agencyShortName(incident)), unitsHtml(incident)].filter(Boolean).join(' · ');
       return `<button type="button" class="incident-card ${getSeverityClass(sev)}" data-id="${Number(incident.id)}">
           <span class="incident-header"><strong class="incident-type">${escapeHtml(plainCase(incident.description || 'Call'))}</strong><span class="incident-time${byDistance ? ' is-distance' : ''}">${escapeHtml(right)}</span></span>
           <span class="incident-location">${escapeHtml(whereText(incident))}</span>
-          <span class="incident-meta"><span class="incident-severity">${escapeHtml(severityLabel(sev))}</span>${who ? ` · ${escapeHtml(who)}` : ''}</span>
+          <span class="incident-meta"><span class="incident-severity">${escapeHtml(severityLabel(sev))}</span>${who ? ` · ${who}` : ''}</span>
         </button>`;
     }
 
@@ -2299,8 +2306,8 @@
         return { text: 'We cover Shreveport and Caddo, Baton Rouge, Lafayette, New Orleans, Lake Charles and Sulphur. Only the first three have live calls.',
           ...(bigger ? { action: 'bigger', label: `Look within ${bigger} miles` } : mapMode === 'live' ? today : {}) };
       }
-      if (mapMode === 'live') return { text: 'All quiet here.', ...today };
-      if (historySelectedDate === isoToday) return { text: 'Nothing yet today.', action: 'yesterday', label: 'See yesterday’s calls' };
+      if (mapMode === 'live') return today;
+      if (historySelectedDate === isoToday) return { action: 'yesterday', label: 'See yesterday’s calls' };
       return { text: 'No calls are posted for this day.', ...(isDelayedPlace() ? {} : today) };
     }
 
@@ -2348,8 +2355,10 @@
 
       const wholeDay = mapMode !== 'history' || showAllHistoryOnMap;
       const mapped = wholeDay ? calls : shown;
-      const missingOpenCall = openCallIncident && !mapped.some(incident => incident.id === openCallIncident.id);
-      setMapMarkers(missingOpenCall ? [...mapped, openCallIncident] : mapped);
+      // A call that is open keeps its marker, even after it leaves the list.
+      const pinned = popupCall || openCallIncident;
+      const missingPinned = pinned && !mapped.some(incident => incident.id === pinned.id);
+      setMapMarkers(missingPinned ? [...mapped, pinned] : mapped);
       syncSelectedMarker();
     }
 
@@ -2428,47 +2437,51 @@
     const callTitle = document.getElementById('call-title');
     const callState = document.getElementById('call-state');
     const callFacts = document.getElementById('call-facts');
-    const callDirections = document.getElementById('call-directions');
     const callNearby = document.getElementById('call-nearby');
     const callShare = document.getElementById('call-share');
     const callCopy = document.getElementById('call-copy');
     let openCallIncident = null;
     let callReturnView = null; // where the map was, to go back to after
 
+    function callStateHtml(incident) {
+      const sev = getSeverity(incident);
+      return `<span class="incident-severity ${getSeverityClass(sev)}">${escapeHtml(severityLabel(sev))}</span> · ${escapeHtml(callStatusText(incident))}`;
+    }
+
+    // The same labels wherever a call is opened: the sidebar and the map popup.
+    function callFactsHtml(incident, { source = false } = {}) {
+      const note = !hasValidLocation(incident) ? 'Not on the map' : isApproximateLocation(incident) ? 'Approximate location' : '';
+      const facts = [
+        ['Location', escapeHtml(whereText(incident)) + (note ? `<span class="call-note">${note}</span>` : '')],
+        ['Time', escapeHtml(friendlyTimeLabel(incident).long)],
+        ['Agency', escapeHtml(agencyPlainName(incident) || 'Not listed')],
+        ['Units', unitsHtml(incident, plainUnitText(incident).replace(/\u00a0units?/, ''))],
+        ['Source', source ? escapeHtml(feedName(incident)) : ''],
+      ];
+      return facts.filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('');
+    }
+
     function renderOpenCall() {
       const incident = openCallIncident;
       if (!incident) return;
-      const sev = getSeverity(incident);
       const coordinates = hasValidLocation(incident) ? incidentCoordinatePair(incident) : null;
-      const note = !coordinates ? 'Not on the map' : isApproximateLocation(incident) ? 'Approximate location' : '';
-      const who = [agencyPlainName(incident) || 'Not listed', plainUnitText(incident)].filter(Boolean).join(', ');
-      const facts = [
-        ['Where', escapeHtml(whereText(incident)) + (note ? `<span class="call-note">${note}</span>` : '')],
-        ['When', escapeHtml(friendlyTimeLabel(incident).long)],
-        ['Who', escapeHtml(who)],
-        ['From', escapeHtml(feedName(incident))],
-      ];
       callTitle.textContent = plainCase(incident.description || 'Call');
-      callState.innerHTML = `<span class="incident-severity ${getSeverityClass(sev)}">${escapeHtml(severityLabel(sev))}</span> · ${escapeHtml(callStatusText(incident))}`;
-      callFacts.innerHTML = facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join('');
-      callDirections.hidden = !coordinates;
+      callState.innerHTML = callStateHtml(incident);
+      callFacts.innerHTML = callFactsHtml(incident, { source: true });
       callNearby.hidden = !coordinates;
-      if (coordinates) {
-        callDirections.href = directionsUrl(coordinates[0], coordinates[1]);
-        callNearby.href = nearbyReportUrl(coordinates[0], coordinates[1]);
-      }
+      if (coordinates) callNearby.href = nearbyReportUrl(coordinates[0], coordinates[1]);
       const canShare = Boolean(getIncidentShareId(incident));
       callShare.hidden = !canShare;
       callCopy.hidden = !canShare;
       document.body.classList.toggle('call-unmapped', !coordinates);
     }
 
-    function openCall(incident, { fromMap = false, takeFocus = true } = {}) {
+    function openCall(incident, { takeFocus = true } = {}) {
       const isNew = openCallIncident?.id !== incident.id;
       if (isNew) {
         window.louisiana911Analytics?.track('incident_open', {
           source_view: normalizeSource(incident.source), incident_tab: mapMode,
-          severity: getSeverity(incident), control_value: fromMap ? 'map' : 'list',
+          severity: getSeverity(incident), control_value: 'list',
         });
       }
       if (!openCallIncident && !mapHidden()) callReturnView = { center: map.getCenter(), zoom: map.getZoom() };
@@ -2477,10 +2490,11 @@
       if (sideView !== 'call') setSideView('call');
       sideViews.call.scrollTop = 0;
       if (takeFocus) callTitle.focus({ preventScroll: true });
-      showOpenCallOnMap({ move: !fromMap || mobileQuery.matches });
+      map.closePopup(callPopup);
+      showOpenCallOnMap();
     }
 
-    function showOpenCallOnMap({ move = true } = {}) {
+    function showOpenCallOnMap() {
       const coordinates = openCallIncident && hasValidLocation(openCallIncident) ? incidentCoordinatePair(openCallIncident) : null;
       syncSelectedMarker();
       if (!coordinates) return;
@@ -2489,7 +2503,7 @@
         syncSelectedMarker();
       }
       if (!mobileQuery.matches) {
-        if (move) smoothFocusOnPoint(coordinates[0], coordinates[1], { targetZoom: 14 });
+        smoothFocusOnPoint(coordinates[0], coordinates[1], { targetZoom: 14 });
         return;
       }
       // Phones: the map has just appeared under the details, or changed height.
@@ -2514,8 +2528,104 @@
       (listEl.querySelector(`[data-id="${closedId}"]`) || placeBtn).focus({ preventScroll: true });
     }
 
+    // ----- A call opened on the map: a popup at its marker -----
+    // Leaflet would close it before a second click on its marker arrives, and reopen it.
+    const callPopup = L.popup({ className: 'call-popup', closeOnClick: false, offset: [0, -8], autoPanPadding: [12, 12] });
+    let popupCall = null;
+    let popupHtml = '';
+
+    function callPopupHtml(incident) {
+      const coordinates = incidentCoordinatePair(incident);
+      const share = getIncidentShareId(incident)
+        ? '<div class="call-actions"><button class="btn primary" type="button" data-popup-action="share"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button></div>' : '';
+      const inList = !sharedIncidentView && findCall(incident.id)
+        ? '<button class="text-btn" type="button" data-popup-action="list">Show in list</button>' : '';
+      return `<div class="popup-call ${getSeverityClass(getSeverity(incident))}">
+          <h3>${escapeHtml(plainCase(incident.description || 'Call'))}</h3>
+          <p class="call-state">${callStateHtml(incident)}</p>
+          <dl class="call-facts">${callFactsHtml(incident)}</dl>
+          ${share}
+          <div class="call-links"><a class="text-btn" href="${nearbyReportUrl(...coordinates)}">Past calls nearby</a>${inList}</div>
+        </div>`;
+    }
+
+    function openCallPopup(incident) {
+      const isSameCall = openCallIncident?.id === incident.id;
+      // On a phone an open call's details are already right under the map.
+      if (isSameCall && mobileQuery.matches) return;
+      if (popupCall?.id === incident.id) {
+        map.closePopup(callPopup);
+        return;
+      }
+      window.louisiana911Analytics?.track('incident_open', {
+        source_view: normalizeSource(incident.source), incident_tab: mapMode,
+        severity: getSeverity(incident), control_value: 'popup',
+      });
+      const show = () => {
+        popupCall = incident;
+        popupHtml = callPopupHtml(incident);
+        const { x: width, y: height } = map.getSize();
+        const popupWidth = Math.min(290, width - 24);
+        Object.assign(callPopup.options, { minWidth: popupWidth, maxWidth: popupWidth, maxHeight: Math.max(160, height - 52) });
+        callPopup.setLatLng(incidentCoordinatePair(incident)).setContent(popupHtml).openOn(map);
+        document.body.classList.add('popup-open');
+        syncSelectedMarker();
+      };
+      if (!openCallIncident || isSameCall) return show();
+      // Another call was open in the sidebar: go back to the list, and leave the map where it is.
+      openCallIncident = null;
+      callReturnView = null;
+      setSideView('list');
+      if (mobileQuery.matches) setViewMode('map', { persist: false });
+      renderCalls();
+      requestAnimationFrame(show); // after a phone's map has grown back
+    }
+
+    callPopup.on('remove', () => {
+      popupCall = null;
+      document.body.classList.remove('popup-open');
+      syncSelectedMarker();
+    });
+    map.on('click', () => map.closePopup(callPopup));
+    map.getContainer().addEventListener('click', (event) => {
+      const action = event.target.closest('[data-popup-action]')?.dataset.popupAction;
+      if (!action || !popupCall) return;
+      if (action === 'share') shareIncident(popupCall);
+      else showInList(popupCall);
+    });
+
+    // Scroll the list to a call, loading more of the list when it is further down.
+    function showInList(incident) {
+      map.closePopup(callPopup);
+      if (sideView !== 'list') setSideView('list');
+      if (mobileQuery.matches) setViewMode('list', { persist: false });
+      const calls = listSections(sortIncidents(getViewCalls().filter(call => matchesFilters(call)))).flatMap(section => section.calls);
+      const index = calls.findIndex(call => call.id === incident.id);
+      while (listLimit <= index) listLimit += LIST_STEP;
+      renderCalls();
+      const card = listEl.querySelector(`[data-id="${incident.id}"]`);
+      if (!card) return;
+      card.scrollIntoView({ block: 'center' });
+      card.focus({ preventScroll: true });
+      card.classList.add('is-found');
+      setTimeout(() => card.classList.remove('is-found'), 2500);
+    }
+
+    // Keep an open popup current. Only touch it on a change, so the map never
+    // jumps under someone reading it.
+    function refreshCallPopup() {
+      const latest = popupCall && (findCall(popupCall.id) || endedCalls.get(popupCall.id));
+      if (!latest || !hasValidLocation(latest)) return;
+      popupCall = latest;
+      const html = callPopupHtml(latest);
+      if (html === popupHtml) return;
+      popupHtml = html;
+      callPopup.setLatLng(incidentCoordinatePair(latest)).setContent(html);
+    }
+
     // Keep the open call current: a poll can bring new units or say it ended.
     function refreshOpenCall() {
+      refreshCallPopup();
       if (!openCallIncident || sharedIncidentView) return;
       const latest = findCall(openCallIncident.id) || endedCalls.get(openCallIncident.id);
       if (!latest || latest === openCallIncident) return;
@@ -2538,7 +2648,7 @@
       marker?.setZIndexOffset(on ? 1000 : 0);
     }
     function syncSelectedMarker() {
-      const id = openCallIncident?.id ?? null;
+      const id = popupCall?.id ?? openCallIncident?.id ?? null;
       if (selectedMarkerId !== id) setMarkerClass(selectedMarkerId, 'is-selected', false);
       selectedMarkerId = id;
       setMarkerClass(id, 'is-selected', true);
@@ -3463,16 +3573,21 @@
       const opens = event.target.closest('.menu-row')?.dataset.opens;
       if (!opens) return;
       toggleMenu(false);
-      if (opens === 'settings') toggleSettingsPanel(true);
-      else toggleInfoPanel(true);
+      toggleInfoPanel(true);
     });
+    settingsBtn.addEventListener('click', () => toggleSettingsPanel(true));
 
+    // The severity guide starts open. Closing it is remembered.
     const legendToggle = document.getElementById('legend-toggle');
+    function setLegendOpen(open) {
+      document.getElementById('legend-list').hidden = !open;
+      legendToggle.setAttribute('aria-expanded', String(open));
+    }
+    setLegendOpen(preferences.get('louisiana911LegendClosed') !== 'true');
     legendToggle.addEventListener('click', () => {
-      const list = document.getElementById('legend-list');
-      list.hidden = !list.hidden;
-      legendToggle.setAttribute('aria-expanded', String(!list.hidden));
-      legendToggle.textContent = list.hidden ? 'What the colors mean' : 'Hide colors';
+      const open = legendToggle.getAttribute('aria-expanded') !== 'true';
+      setLegendOpen(open);
+      preferences.set('louisiana911LegendClosed', String(!open));
     });
 
     document.addEventListener('click', (event) => {
@@ -3490,12 +3605,13 @@
       else if (!siteMenu.hidden) { toggleMenu(false); menuBtn.focus(); }
       else if (!placeMenu.hidden) closePlaceMenu({ restoreFocus: true });
       else if (datePickerEl.classList.contains('open')) { toggleDatePicker(false); historyDateBtn.focus(); }
+      else if (popupCall) map.closePopup(callPopup);
       else closeSideView();
     });
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js?v=4.14.1', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('service-worker.js?v=4.15.0', { updateViaCache: 'none' })
           .then((registration) => registration.update())
           .catch((error) => {
             console.warn('Service worker registration failed:', error);

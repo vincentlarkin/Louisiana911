@@ -26,6 +26,8 @@
       --police: #3b8bff;
       --sheriff: #9b59b6;
       --header-height: 65px;
+      /* The classic sans every device already has, so nothing to download. */
+      --font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
     }
 
     * {
@@ -40,7 +42,7 @@
     }
 
     body {
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font);
       background: var(--bg-dark);
       color: var(--text);
       min-height: 100vh;
@@ -93,7 +95,7 @@
     .coverage-intro { padding: 18px; max-height: calc(100% - 96px); overflow: auto; overscroll-behavior: contain; }
     .coverage-intro[hidden],
     .coverage-reopen[hidden] { display: none; }
-    .coverage-eyebrow { margin: 0 44px 8px 0; color: var(--text-dim); font: 600 12px 'Space Grotesk', sans-serif; }
+    .coverage-eyebrow { margin: 0 44px 8px 0; color: var(--text-dim); font: 600 12px var(--font); }
     .coverage-intro h1 { margin: 0 30px 8px 0; font-size: 21px; line-height: 1.15; letter-spacing: -.025em; }
     .coverage-summary { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.5; }
     .coverage-close { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); font-size: 24px; cursor: pointer; }
@@ -161,7 +163,7 @@
     }
 
     .settings-content h3 {
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font);
       font-size: 16px;
       color: var(--text);
       margin-bottom: 18px;
@@ -729,14 +731,14 @@
     /* Custom Leaflet styles */
     .leaflet-container {
       background: #08090d;
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font);
     }
 
     .leaflet-control-attribution {
       padding: 2px 5px !important;
       background: rgba(8, 9, 13, 0.78) !important;
       color: rgba(241, 242, 245, 0.55) !important;
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font);
       font-size: 9px;
     }
 
@@ -785,20 +787,6 @@
         opacity: 0.72;
       }
     }
-
-    .leaflet-popup-content-wrapper {
-      background: var(--bg-panel);
-      color: var(--text);
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
-    }
-
-    .leaflet-popup-tip {
-      background: var(--bg-panel);
-    }
-
-    /* Highlighted incident card (when navigating from map marker) */
 
     /* Both appearances retain the full street network and labels. */
     .leaflet-base-pane .leaflet-tile {
@@ -914,7 +902,7 @@
       background: #3a2a06;
       border-bottom: 1px solid var(--amber);
       color: #ffe3a6;
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-family: var(--font);
       font-size: 15px;
       line-height: 1.4;
     }
@@ -939,7 +927,7 @@
     .info-dialog,
     .history-request-notice,
     .incident-share-notice {
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      font-family: var(--font);
     }
 
     .icon {
@@ -969,7 +957,7 @@
     .header h1,
     .header .brand-title,
     .sidebar h2 {
-      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-family: var(--font);
       font-weight: 700;
       line-height: 1.18;
     }
@@ -1017,31 +1005,29 @@
       white-space: nowrap;
     }
 
-    .reports-link {
-      display: flex;
+    .top-btn {
+      display: inline-flex;
+      flex: none;
       align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 44px;
       min-height: 44px;
-      padding: 0 14px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      background: transparent;
       color: var(--text);
       font-weight: 600;
       text-decoration: none;
-    }
-
-    .reports-link:hover { text-decoration: underline; text-underline-offset: 4px; }
-
-    .menu-btn {
-      min-height: 44px;
-      padding: 0 16px;
-      border: 1px solid var(--line-strong);
-      border-radius: 12px;
-      background: var(--bg-card);
-      color: var(--text);
-      font-weight: 600;
       cursor: pointer;
     }
 
-    .menu-btn:hover,
-    .menu-btn[aria-expanded="true"] { background: var(--bg-hover); }
+    .top-btn .icon { color: var(--link); transition: transform 0.2s ease; }
+    .top-btn:hover,
+    .top-btn[aria-expanded="true"] { background: var(--bg-hover); }
+    #settings-btn:hover .icon { transform: rotate(45deg); }
+    .menu-btn { margin-left: 4px; border-color: var(--line-strong); background: var(--bg-card); }
 
     .site-menu {
       position: absolute;
@@ -1380,6 +1366,8 @@
       margin-top: 2px;
     }
 
+    /* Near me has no line under the count, so no gap for one */
+    .near-radius:not([hidden]) ~ .answer .answer-row { min-height: 0; }
     .answer-sub { color: var(--text-dim); }
 
     .text-btn {
@@ -1470,6 +1458,14 @@
     .incident-location { color: var(--text-soft); overflow-wrap: anywhere; }
     .incident-meta { color: var(--text-dim); }
     .incident-severity { color: var(--sev); font-weight: 600; }
+
+    /* 5 or more units: the siren, and brighter words */
+    .big-icon { color: var(--fire); }
+    .big-units { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-weight: 600; white-space: nowrap; }
+    .big-units .big-icon { width: 17px; height: 17px; }
+    .incident-meta .big-units { vertical-align: bottom; }
+
+    .incident-card.is-found { background: var(--picked-row); }
 
     .list-more { padding: 16px; }
     .list-more .btn { width: 100%; }
@@ -1570,7 +1566,7 @@
 
     .call-facts {
       display: grid;
-      grid-template-columns: 64px minmax(0, 1fr);
+      grid-template-columns: 78px minmax(0, 1fr);
       gap: 12px 10px;
       font-size: 18px;
       line-height: 1.35;
@@ -1598,13 +1594,15 @@
       z-index: 1000;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 8px;
+      align-items: stretch;
       max-width: calc(100% - 84px);
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      background: var(--bg-panel);
       font-size: 16px;
     }
 
-    .legend-toggle,
     .location-btn {
       min-height: 44px;
       border: 1px solid var(--line-strong);
@@ -1615,24 +1613,41 @@
       cursor: pointer;
     }
 
-    .legend-toggle { padding: 0 14px; }
+    .legend-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 44px;
+      padding: 0 12px 0 14px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     .legend-toggle:hover,
     .location-btn:hover { background: var(--bg-hover); }
+    .legend-toggle .icon { width: 18px; height: 18px; color: var(--text-dim); transition: transform 0.15s ease; }
+    .legend-toggle[aria-expanded="false"] .icon { transform: rotate(180deg); }
+    .legend-toggle:focus-visible { outline-offset: -3px; }
 
     .legend-list {
       display: grid;
-      gap: 7px;
-      width: 230px;
-      max-width: 100%;
-      padding: 12px 16px;
-      border: 1px solid var(--line-strong);
-      border-radius: 14px;
-      background: var(--bg-panel);
+      gap: 6px;
+      padding: 2px 14px 12px;
+      font-size: 15px;
       list-style: none;
     }
 
-    .legend-list li { display: flex; align-items: center; gap: 10px; }
-    .legend-list .legend-note { display: block; color: var(--text-dim); font-size: 14px; line-height: 1.4; }
+    .legend-list li { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+    .legend-list .icon,
+    .legend-approx { flex: none; width: 18px; height: 18px; }
+    .legend-approx { fill: none; stroke: var(--text-soft); stroke-width: 2.4; stroke-dasharray: 4 3; }
+    .legend-approx circle,
+    .circle-markers .legend-approx polygon { display: none; }
+    .circle-markers .legend-approx circle { display: inline; }
 
     /* Same shapes and colors as the markers. */
     .swatch {
@@ -1685,7 +1700,7 @@
       border-color: var(--line);
       background: var(--bg-panel);
       color: var(--text);
-      font: 600 22px/44px system-ui, sans-serif;
+      font: 600 22px/44px var(--font);
     }
 
     .leaflet-bar a:hover,
@@ -1698,6 +1713,41 @@
       transform: scale(1.55);
       filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff);
     }
+
+    /* Popups on the map: a call, or "You are here" */
+    .leaflet-popup-content-wrapper,
+    .leaflet-popup-tip {
+      border: 1px solid var(--line-strong);
+      background: var(--bg-panel);
+      color: var(--text);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .call-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 14px; }
+    .call-popup .leaflet-popup-content { margin: 0; font: 16px/1.4 var(--font); }
+    .call-popup .leaflet-popup-scrolled { border: 0; }
+
+    .call-popup a.leaflet-popup-close-button {
+      top: 5px;
+      right: 2px;
+      width: 40px;
+      height: 40px;
+      color: var(--text-dim);
+      font: 24px/40px var(--font);
+    }
+
+    .call-popup a.leaflet-popup-close-button:hover { color: var(--text); }
+
+    .popup-call { padding: 11px 16px 2px; border-top: 4px solid var(--sev); }
+    .popup-call h3 { padding-right: 28px; font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+    .leaflet-popup-content .popup-call p.call-state { margin: 3px 0 0; font-size: 16px; }
+    .popup-call .call-facts { grid-template-columns: 68px minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 10px; font-size: 16px; }
+    .popup-call .call-note { font-size: 15px; }
+    .popup-call .call-actions .btn { min-height: 44px; padding: 0 10px; font-size: 16px; }
+    .popup-call .call-actions .icon { width: 18px; height: 18px; }
+    .popup-call a.text-btn { color: var(--link); }
+    .popup-call .call-links { flex-wrap: nowrap; gap: 12px; justify-content: space-between; font-size: 15px; }
+    .popup-call .text-btn { min-height: 42px; }
 
     /* Settings: the map color buttons */
     .basemap-switcher {
@@ -1748,7 +1798,27 @@
 
     /* Phones: the calls or the map, one at a time, picked at the bottom. */
     @media (max-width: 720px) {
-      .reports-link { display: none; }
+      /* Top bar: icons only, the words stay for screen readers */
+      .top-btn { padding: 0; }
+      .top-btn .icon { width: 22px; height: 22px; }
+      .menu-btn { margin-left: 0; }
+      .top-btn-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      /* Severity guide in two columns */
+      .legend-list { grid-template-columns: auto auto; gap: 5px 16px; font-size: 14px; }
+      .legend-more { display: none; }
+
+      /* An open popup gets the map to itself; pinching still zooms */
+      body.popup-open .legend,
+      body.popup-open .location-btn,
+      body.popup-open .leaflet-control-zoom { display: none; }
+
 
       .main-container {
         display: flex;
@@ -1810,6 +1880,8 @@
       body.call-open.call-unmapped .map-container { display: none; }
       body.call-open:not(.call-unmapped) .sidebar { flex: 0 1 auto; max-height: 66%; border-bottom: 1px solid var(--line); }
       body.call-open .map-container { min-height: 34%; }
+      #view-call { gap: 12px; padding: 12px 16px; }
+      #view-call .call-facts { gap: 5px 10px; font-size: 17px; }
       body.call-open .legend,
       body.call-open .coverage-intro,
       body.call-open .coverage-reopen,
@@ -1824,6 +1896,12 @@
     /* Foldable cover screens and very small phones */
     @media (max-width: 340px) {
       .logo-icon { display: none; }
+      .header h1,
+      .header .brand-title { font-size: 17px; }
+      .legend-list { gap: 5px 8px; padding: 0 10px 10px; }
+      .legend-list li { gap: 6px; }
+      .legend-toggle { padding: 0 10px; }
+      .legend-most { display: none; }
       .header { padding-right: 12px; padding-left: 12px; }
       .side-controls { padding: 12px 12px 10px; }
       .answer h2 { font-size: 24px; }
@@ -1841,6 +1919,8 @@
 
     @media (prefers-reduced-motion: reduce) {
       .place-btn .icon,
+      .top-btn .icon,
+      .legend-toggle .icon,
       .incident-circle-symbol { transition: none; }
       .location-btn.locating .icon { animation: none; opacity: 0.6; }
     }
