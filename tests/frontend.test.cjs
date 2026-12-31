@@ -356,6 +356,21 @@ test('the count sits in the top bar as a number and what it counts', () => {
   assert.match(header, /id="call-count"/);
 });
 
+test('the top bar has Map and List, and About opens the popup on this page', () => {
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  assert.match(header, /data-view-mode="map".*?>Map<\/span><\/button>/s);
+  assert.match(header, /data-view-mode="list".*?>List<\/span><\/button>/s);
+  assert.match(header, /<button class="top-btn" id="about-btn"/);
+  assert.doesNotMatch(header, /<a class="top-btn" href="\/about\/"/);
+  const about = html.slice(html.indexOf('id="info-modal"'), html.indexOf('id="settings-modal"') > html.indexOf('id="info-modal"') ? html.indexOf('id="settings-modal"') : undefined);
+  for (const row of ['Settings', 'Reports', 'About Louisiana911', 'Contact us', 'Source feeds']) assert.match(about, new RegExp(`>${row}<`));
+});
+
+test('the Caddo feed is called Caddo', () => {
+  assert.match(html, /data-source="caddo"[^>]*><span class="place-option"><strong>Caddo<\/strong>/);
+  assert.doesNotMatch(html, /Shreveport and Caddo/);
+});
+
 test('calls never offer directions to the scene', () => {
   assert.doesNotMatch(callHtmlContext().callPopupHtml(incident), /directions|maps\/dir|google/i);
   assert.doesNotMatch(html, />\s*Directions|maps\/dir/i);

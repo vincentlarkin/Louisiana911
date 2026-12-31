@@ -157,6 +157,31 @@ class GeocodingTests(unittest.TestCase):
         self.assertIsNone(result["lng"])
         self.assertTrue(result["provider_responded"])
 
+    def test_freeway_interchange_is_placed_without_asking_the_address_service(self):
+        app.geolocator_arcgis = FailingArcGIS()
+
+        both_crosses = app.geocode_address("", "INTERSTATE 20 E & INTERSTATE 49 N", "SHV", source="caddo")
+        self.assertEqual("approximate-interchange", both_crosses["quality"])
+        self.assertAlmostEqual(32.49386, both_crosses["lat"])
+        self.assertAlmostEqual(-93.75739, both_crosses["lng"])
+
+        # Either direction of travel, either order, and the street field all count.
+        other_way = app.geocode_address("", "INTERSTATE 49 S & INTERSTATE 20 W", "SHV", source="caddo")
+        self.assertEqual((both_crosses["lat"], both_crosses["lng"]), (other_way["lat"], other_way["lng"]))
+        loop = app.geocode_address("TERRY BRADSHAW PASSWAY", "WALKER RD & DEAD END", "SHV", source="caddo")
+        self.assertAlmostEqual(32.41720, loop["lat"])
+        bert_kouns = app.geocode_address("E BERT KOUNS INDUSTRIAL", "TERRY BRADSHAW PASSWAY E", "SHV", source="caddo")
+        self.assertAlmostEqual(32.41146, bert_kouns["lat"])
+
+    def test_freeway_list_does_not_guess_for_other_roads_or_places(self):
+        app.geolocator_arcgis = FailingArcGIS()
+
+        # I-20 meets I-220 at both ends, so it is not on the list.
+        self.assertEqual("unresolved", app.geocode_address("", "INTERSTATE 20 E & INTERSTATE 220", "SHV", source="caddo")["quality"])
+        self.assertEqual("unresolved", app.geocode_address("", "INTERSTATE 49 N & MURPHY ST", "SHV", source="caddo")["quality"])
+        # The list is for Caddo only.
+        self.assertIsNone(app._find_known_crossing("batonrouge", "INTERSTATE 20", ["INTERSTATE 49"]))
+
     def test_provider_outage_is_not_cached_as_a_confirmed_unresolved_result(self):
         app.geolocator_arcgis = FailingArcGIS()
 

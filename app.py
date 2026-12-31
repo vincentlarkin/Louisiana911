@@ -2798,6 +2798,60 @@ def _osm_matches_road(location, requested_road: str) -> bool:
     )
     return _road_name_matches(requested_road, returned_road)
 
+# Freeways cross other roads on bridges and ramps, so the address service never
+# returns them as intersections, and it has no Terry Bradshaw Passway at all.
+# Each point is where the two roads' centerlines cross in OpenStreetMap,
+# measured on 2026-12-30. I-49 ends about 700 m short of I-20, so that one is
+# the middle of the gap between them. Pairs that meet in more than one place
+# (I-20 and I-220, I-20 and Greenwood Rd) are left out, because a call there
+# could be at either one.
+KNOWN_ROAD_CROSSINGS = {
+    'caddo': (
+        ('INTERSTATE 20', 'INTERSTATE 49', 32.49386, -93.75739),
+        ('INTERSTATE 20', 'TERRY BRADSHAW PASSWAY', 32.45636, -93.84449),
+        ('INTERSTATE 20', 'PINES RD', 32.45043, -93.86567),
+        ('INTERSTATE 20', 'HEARNE AV', 32.47868, -93.78010),
+        ('INTERSTATE 49', 'TERRY BRADSHAW PASSWAY', 32.41899, -93.74997),
+        ('INTERSTATE 49', 'E BERT KOUNS INDUSTRIAL LOOP', 32.39846, -93.75207),
+        ('INTERSTATE 49', 'W 70TH ST', 32.44200, -93.75656),
+        ('TERRY BRADSHAW PASSWAY', 'MANSFIELD RD', 32.41579, -93.78984),
+        ('TERRY BRADSHAW PASSWAY', 'WALKER RD', 32.41720, -93.81480),
+        ('TERRY BRADSHAW PASSWAY', 'W 70TH ST', 32.44218, -93.84219),
+        ('TERRY BRADSHAW PASSWAY', 'E BERT KOUNS INDUSTRIAL LOOP', 32.41146, -93.72488),
+        ('TERRY BRADSHAW PASSWAY', 'LINWOOD AV', 32.42066, -93.76321),
+    ),
+}
+
+
+def _known_crossing_key(road_a: str | None, road_b: str | None) -> frozenset | None:
+    names = [_road_signature(road)[0] for road in (road_a, road_b)]
+    if not all(names) or names[0] == names[1]:
+        return None
+    return frozenset(names)
+
+
+_KNOWN_CROSSING_POINTS = {
+    source: {_known_crossing_key(a, b): (lat, lng, f"{a} & {b}") for a, b, lat, lng in rows}
+    for source, rows in KNOWN_ROAD_CROSSINGS.items()
+}
+
+
+def _find_known_crossing(source_name: str, street: str | None, crosses: list[str]) -> dict | None:
+    """A freeway crossing from the list above, for any two roads the call names."""
+    points = _KNOWN_CROSSING_POINTS.get(source_name)
+    if not points:
+        return None
+    cross1 = crosses[0] if crosses else None
+    cross2 = crosses[1] if len(crosses) > 1 else None
+    for road_a, road_b in ((street, cross1), (street, cross2), (cross1, cross2)):
+        hit = points.get(_known_crossing_key(road_a, road_b))
+        if hit:
+            lat, lng, label = hit
+            # The call is somewhere in the interchange, which covers a lot of ground.
+            return {'lat': lat, 'lng': lng, 'source': 'osm', 'quality': 'approximate-interchange', 'query': label}
+    return None
+
+
 def geocode_address(street, cross_streets, municipality, source: str = 'caddo'):
     """
     Convert address to lat/lng coordinates.
@@ -2842,6 +2896,12 @@ def geocode_address(street, cross_streets, municipality, source: str = 'caddo'):
         return geocode_cache[cache_key]
 
     attempt_state = {"provider_responded": False}
+
+    known = _find_known_crossing(source_name, street_clean, crosses)
+    if known:
+        geocode_cache[cache_key] = known
+        log(f"  [MAP] interchange | {known['query']} -> ({known['lat']:.5f}, {known['lng']:.5f})")
+        return known
 
     # EBR commonly publishes a block/address range bracketed by two streets.
     # Validate both numbered endpoints and use their midpoint; if either end

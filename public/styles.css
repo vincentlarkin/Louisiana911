@@ -478,6 +478,73 @@
       color: var(--text);
     }
 
+    .info-header h3 span { color: var(--red); }
+
+    /* About: one row per place to go, each with its own color */
+    .info-menu {
+      display: grid;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .info-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 60px;
+      padding: 10px 12px;
+      border: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .info-row:last-child { border-bottom: 0; }
+    .info-row:hover,
+    .info-row:focus-visible { background: rgba(255, 255, 255, 0.05); }
+
+    .info-row-icon {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      padding: 8px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--row, #fff) 16%, transparent);
+      color: var(--row, var(--text-dim));
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .info-row:hover .info-row-icon { background: color-mix(in srgb, var(--row, #fff) 26%, transparent); }
+    .info-row:hover .info-row-end { color: var(--row, var(--link)); opacity: 1; }
+    .info-row-text { display: grid; gap: 2px; min-width: 0; }
+    .info-row-title { font-size: 16px; font-weight: 700; }
+    .info-row-desc { color: var(--text-dim); font-size: 14px; }
+
+    .info-sources summary { padding: 4px 0; list-style: none; cursor: pointer; user-select: none; }
+    .info-sources summary::-webkit-details-marker { display: none; }
+
+    .info-sources-toggle {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: var(--text-dim);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.2s ease;
+    }
+
+    .info-sources[open] .info-sources-toggle { transform: rotate(180deg); }
+
     .info-tagline {
       margin-top: 3px;
       font-size: 15px;
@@ -1027,6 +1094,38 @@
     }
 
     .call-count strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+    .live-dot { flex: none; width: 8px; height: 8px; margin-right: -2px; border-radius: 50%; background: var(--red); }
+    .live-dot[hidden] { display: none; }
+
+    /* Map or list, on computers */
+    .top-view-switch {
+      display: flex;
+      flex: none;
+      gap: 2px;
+      margin-right: 8px;
+      padding: 3px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      background: var(--bg-card);
+    }
+
+    .top-view-switch .view-switch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 38px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-soft);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .top-view-switch .icon { width: 18px; height: 18px; }
+    .top-view-switch .view-switch-btn:hover { background: var(--bg-hover); }
+    .top-view-switch .view-switch-btn[aria-pressed="true"] { background: var(--pick); color: #fff; }
     .count-words { display: flex; flex-direction: column; min-width: 0; }
     .count-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #count-label { font-size: 15px; font-weight: 600; }
@@ -1531,7 +1630,9 @@
     .big-units .big-icon { width: 17px; height: 17px; }
     .incident-meta .big-units { vertical-align: bottom; }
 
-    .incident-card.is-found { border-color: var(--link); background: var(--picked-row); }
+    .incident-card.is-found,
+    .incident-card.is-open { border-color: var(--link); background: var(--picked-row); }
+    .location-note { color: var(--amber); font-size: 14px; white-space: nowrap; }
 
     .list-foot { padding: 6px 4px 16px; color: var(--text-dim); font-size: 14px; }
 
@@ -1908,9 +2009,43 @@
       .list-heading { position: static; }
     }
 
+    /* The full-screen list on computers: no map, the calls in the middle */
+    @media (min-width: 721px) {
+      body.list-view .main-container { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+      body.list-view .map-container { display: none; }
+      body.list-view .sidebar { border-left: 0; }
+      body.list-view .side-controls { padding-inline: max(16px, calc((100% - 1180px) / 2)); }
+      body.list-view .incident-list { padding-inline: max(12px, calc((100% - 1180px) / 2)); }
+      body.list-view .list-heading { margin-inline: min(-12px, calc((1180px - 100%) / 2)); padding-inline: max(16px, calc((100% - 1180px) / 2)); }
+      body.list-view .pager { padding-inline: max(12px, calc((100% - 1180px) / 2)); }
+      body.list-view #view-filter,
+      body.list-view #view-call { width: min(100%, 760px); margin: 0 auto; }
+    }
+
+    /* Wide enough for one line per call: what, where, how serious and who, when */
+    @media (min-width: 1000px) {
+      body.list-view .incident-card { align-items: center; margin-bottom: 7px; padding: 9px 16px 9px 18px; }
+      body.list-view .call-icon { width: 34px; height: 34px; }
+      body.list-view .call-icon .icon { width: 20px; height: 20px; }
+      body.list-view .incident-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto;
+        align-items: center;
+        gap: 4px 20px;
+      }
+      body.list-view .incident-header { display: contents; }
+      body.list-view .incident-type { grid-area: 1 / 1; font-size: 17px; }
+      body.list-view .incident-location { grid-area: 1 / 2; }
+      body.list-view .incident-meta { grid-area: 1 / 3; margin-top: 0; }
+      body.list-view .incident-time { grid-area: 1 / 4; text-align: right; }
+    }
+
     /* Narrow tablets: icons only for Settings and About, so the count fits */
     @media (min-width: 721px) and (max-width: 860px) {
       .top-btn:not(.menu-btn) { padding: 0; }
+      .top-view-switch .view-switch-btn { padding: 0 10px; }
+      .top-view-switch .switch-label,
+      #count-note { display: none; }
       .top-btn:not(.menu-btn) .top-btn-label {
         position: absolute;
         width: 1px;
@@ -1933,6 +2068,8 @@
         overflow: hidden;
         clip-path: inset(50%);
       }
+
+      .top-view-switch { display: none; }
 
       /* The count is a line under the name */
       .brand-text { flex-direction: column; align-items: flex-start; gap: 0; }
