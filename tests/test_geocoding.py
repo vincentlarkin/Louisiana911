@@ -182,6 +182,44 @@ class GeocodingTests(unittest.TestCase):
         # The list is for Caddo only.
         self.assertIsNone(app._find_known_crossing("batonrouge", "INTERSTATE 20", ["INTERSTATE 49"]))
 
+    def test_stored_calls_at_freeway_crossings_get_a_spot_once(self):
+        rows = [
+            # source, street, cross streets, latitude, longitude, active
+            ("caddo", "", "INTERSTATE 20 E & INTERSTATE 49 N", None, None, 0),
+            ("caddo", "WALKER @ TERRY BRADSHAW PASSWAY W & DEAD END", "", None, None, 0),
+            ("caddo", "", "INTERSTATE 20 E & INTERSTATE 220", None, None, 0),  # two crossings: left alone
+            ("caddo", "", "INTERSTATE 49 N & MURPHY ST", None, None, 0),       # not a crossing
+            ("batonrouge", "", "INTERSTATE 20 E & INTERSTATE 49 N", None, None, 0),  # not Caddo
+            ("caddo", "", "INTERSTATE 20 E & INTERSTATE 49 N", 32.5, -93.7, 0),      # already has a spot
+        ]
+        original_db_path = app.DB_PATH
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                app.DB_PATH = os.path.join(tmp_dir, "caddo911.db")
+                app.init_db()
+                conn = app.db_connect()
+                conn.executemany(
+                    "INSERT INTO incidents (hash, source, street, cross_streets, latitude, longitude, is_active, "
+                    "geocode_source, geocode_quality) VALUES (?, ?, ?, ?, ?, ?, ?, 'unresolved', 'unresolved')",
+                    [(f"h{i}", *row) for i, row in enumerate(rows)],
+                )
+                conn.commit()
+
+                self.assertEqual(2, app.place_stored_calls_at_known_crossings())
+                self.assertEqual(0, app.place_stored_calls_at_known_crossings())
+
+                got = conn.execute(
+                    "SELECT latitude, longitude, geocode_quality FROM incidents ORDER BY id"
+                ).fetchall()
+                conn.close()
+        finally:
+            app.DB_PATH = original_db_path
+
+        self.assertEqual((32.49386, -93.75739, "approximate-interchange"), got[0])
+        self.assertEqual((32.41720, -93.81480, "approximate-interchange"), got[1])
+        self.assertEqual([(None, None, "unresolved")] * 3, got[2:5])
+        self.assertEqual((32.5, -93.7, "unresolved"), got[5])
+
     def test_provider_outage_is_not_cached_as_a_confirmed_unresolved_result(self):
         app.geolocator_arcgis = FailingArcGIS()
 

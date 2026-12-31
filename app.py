@@ -2852,6 +2852,45 @@ def _find_known_crossing(source_name: str, street: str | None, crosses: list[str
     return None
 
 
+def place_stored_calls_at_known_crossings() -> int:
+    """Give stored calls with no spot a point from KNOWN_ROAD_CROSSINGS.
+
+    The collector only looks up calls that are still in a feed, so a call that
+    ended before its crossing was added keeps no spot without this. It only
+    fills empty spots, so running it at every start does nothing after the
+    first time.
+    """
+    conn = db_connect()
+    try:
+        cursor = conn.cursor()
+        placed = []
+        for source_name in KNOWN_ROAD_CROSSINGS:
+            rows = cursor.execute(
+                "SELECT id, street, cross_streets FROM incidents "
+                "WHERE source = ? AND (latitude IS NULL OR longitude IS NULL)",
+                (source_name,),
+            ).fetchall()
+            for incident_id, street, cross_streets in rows:
+                street_clean, crosses = _extract_street_and_crosses(street, cross_streets)
+                known = _find_known_crossing(source_name, street_clean, crosses)
+                if known:
+                    placed.append((incident_id, known))
+        now = datetime.now(timezone.utc).isoformat()
+        cursor.executemany(
+            "UPDATE incidents SET latitude = ?, longitude = ?, geocode_source = ?, geocode_quality = ?, "
+            "geocode_query = ?, geocoded_at = ?, geocode_version = ? "
+            "WHERE id = ? AND (latitude IS NULL OR longitude IS NULL)",
+            [
+                (k['lat'], k['lng'], k['source'], k['quality'], k['query'], now, GEOCODER_VERSION, incident_id)
+                for incident_id, k in placed
+            ],
+        )
+        conn.commit()
+        return len(placed)
+    finally:
+        conn.close()
+
+
 def geocode_address(street, cross_streets, municipality, source: str = 'caddo'):
     """
     Convert address to lat/lng coordinates.
@@ -5247,6 +5286,12 @@ def start_collector(
     scrape_interval_seconds = int(interval_seconds)
     meta_set('scrape_interval_seconds', str(scrape_interval_seconds))
     init_db()
+    try:
+        placed = place_stored_calls_at_known_crossings()
+        if placed:
+            log(f"[MAP] Placed {placed} stored call(s) at known freeway crossings")
+    except Exception as e:
+        log(f"[WARN] Placing stored calls at freeway crossings failed: {e}")
     
     if initial_scrape:
         background_scrape()
