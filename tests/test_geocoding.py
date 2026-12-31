@@ -172,6 +172,15 @@ class GeocodingTests(unittest.TestCase):
         self.assertAlmostEqual(32.41720, loop["lat"])
         bert_kouns = app.geocode_address("E BERT KOUNS INDUSTRIAL", "TERRY BRADSHAW PASSWAY E", "SHV", source="caddo")
         self.assertAlmostEqual(32.41146, bert_kouns["lat"])
+        # As the Caddo feed wrote them in December 2026.
+        for cross_streets, lat in [
+            ("INTERSTATE 220 E & INTERSTATE 49 N", 32.54741),
+            ("LA HWY 2 & INTERSTATE 49 S", 32.89705),
+            ("KINGSTON RD & TERRY BRADSHAW PASSWAY W", 32.41774),
+            ("E FLOURNOY LUCAS RD & TERRY BRADSHAW PASSWAY E", 32.40070),
+        ]:
+            with self.subTest(cross_streets=cross_streets):
+                self.assertAlmostEqual(lat, app.geocode_address("", cross_streets, "SHV", source="caddo")["lat"])
 
     def test_freeway_list_does_not_guess_for_other_roads_or_places(self):
         app.geolocator_arcgis = FailingArcGIS()

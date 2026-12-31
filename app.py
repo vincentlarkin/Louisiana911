@@ -2802,7 +2802,9 @@ def _osm_matches_road(location, requested_road: str) -> bool:
 # returns them as intersections, and it has no Terry Bradshaw Passway at all.
 # Each point is where the two roads' centerlines cross in OpenStreetMap,
 # measured on 2026-12-30. I-49 ends about 700 m short of I-20, so that one is
-# the middle of the gap between them. Pairs that meet in more than one place
+# the middle of the gap between them. I-49 and I-220 join by ramps, so that
+# point is on I-49 at the I-220 exit, and the Inner Loop's point for Flournoy
+# Lucas Rd is where its last stretch meets that road. Pairs that meet in more than one place
 # (I-20 and I-220, I-20 and Greenwood Rd) are left out, because a call there
 # could be at either one.
 KNOWN_ROAD_CROSSINGS = {
@@ -2814,11 +2816,15 @@ KNOWN_ROAD_CROSSINGS = {
         ('INTERSTATE 49', 'TERRY BRADSHAW PASSWAY', 32.41899, -93.74997),
         ('INTERSTATE 49', 'E BERT KOUNS INDUSTRIAL LOOP', 32.39846, -93.75207),
         ('INTERSTATE 49', 'W 70TH ST', 32.44200, -93.75656),
+        ('INTERSTATE 49', 'INTERSTATE 220', 32.54741, -93.79404),
+        ('INTERSTATE 49', 'LA HWY 2', 32.89705, -93.86163),
         ('TERRY BRADSHAW PASSWAY', 'MANSFIELD RD', 32.41579, -93.78984),
         ('TERRY BRADSHAW PASSWAY', 'WALKER RD', 32.41720, -93.81480),
         ('TERRY BRADSHAW PASSWAY', 'W 70TH ST', 32.44218, -93.84219),
         ('TERRY BRADSHAW PASSWAY', 'E BERT KOUNS INDUSTRIAL LOOP', 32.41146, -93.72488),
         ('TERRY BRADSHAW PASSWAY', 'LINWOOD AV', 32.42066, -93.76321),
+        ('TERRY BRADSHAW PASSWAY', 'KINGSTON RD', 32.41774, -93.78028),
+        ('TERRY BRADSHAW PASSWAY', 'E FLOURNOY LUCAS RD', 32.40070, -93.71365),
     ),
 }
 
