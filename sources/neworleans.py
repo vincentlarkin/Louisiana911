@@ -11,8 +11,16 @@ from zoneinfo import ZoneInfo
 import requests
 
 
-DATASET_ID = os.environ.get("LOUISIANA911_NOLA_DATASET_ID", "es9j-6y5d").strip() or "es9j-6y5d"
-FEED_URL = f"https://data.nola.gov/resource/{DATASET_ID}.json"
+PORTAL_URL = "https://data.nola.gov"
+CATALOG_URL = f"{PORTAL_URL}/api/catalog/v1"
+# The city starts a new dataset every January 1 ("Calls for Service 2026",
+# once "Call for Service 2020") and makes it public a day or so later. Each
+# one is found by name, so a new year needs no code change. Setting
+# LOUISIANA911_NOLA_DATASET_ID pins a single dataset and skips the lookup.
+PINNED_DATASET_ID = os.environ.get("LOUISIANA911_NOLA_DATASET_ID", "").strip()
+DATASET_NAME_RE = re.compile(r"calls? for service (20\d{2})", flags=re.IGNORECASE)
+DATASET_ID_RE = re.compile(r"[a-z0-9]{4}-[a-z0-9]{4}")
+_dataset_ids: dict[int, str] = {}
 CENTRAL_TZ = ZoneInfo("America/Chicago")
 RECENT_ACTIVE_LIMIT = 150
 EXCLUDED_GENERIC_CALL_TYPES = frozenset(
@@ -188,13 +196,59 @@ def _session(*, user_agent: str) -> requests.Session:
     return session
 
 
+def feed_url(dataset_id: str) -> str:
+    return f"{PORTAL_URL}/resource/{dataset_id}.json"
+
+
+def _find_dataset_ids(session: requests.Session, *, timeout_seconds: int) -> dict[int, str]:
+    """Read the portal's catalog for the city's own yearly datasets."""
+    response = session.get(
+        CATALOG_URL,
+        params={
+            "domains": "data.nola.gov",
+            "search_context": "data.nola.gov",
+            "only": "datasets",
+            # Anyone with a portal account can publish a look-alike view.
+            "provenance": "official",
+            "q": "calls for service",
+            "limit": 100,
+        },
+        timeout=timeout_seconds,
+    )
+    response.raise_for_status()
+    found: dict[int, str] = {}
+    for result in response.json().get("results") or []:
+        resource = result.get("resource") or {}
+        name = DATASET_NAME_RE.fullmatch(_clean_ws(resource.get("name")))
+        dataset_id = str(resource.get("id") or "")
+        if name and resource.get("provenance") == "official" and DATASET_ID_RE.fullmatch(dataset_id):
+            found[int(name.group(1))] = dataset_id
+    if not found:
+        raise ValueError("Data.NOLA lists no Calls for Service dataset")
+    return found
+
+
+def dataset_id_for_year(session: requests.Session, year: int, *, timeout_seconds: int) -> str | None:
+    """Return the year's dataset, or None when the city has not made it public.
+
+    A failed lookup raises instead of returning None: falling back to last
+    year's dataset then would put December's calls back on the map.
+    """
+    if PINNED_DATASET_ID:
+        return PINNED_DATASET_ID
+    if year not in _dataset_ids:
+        _dataset_ids.update(_find_dataset_ids(session, timeout_seconds=timeout_seconds))
+    return _dataset_ids.get(year)
+
+
 def _latest_published_datetime(
     session: requests.Session,
     *,
+    dataset_id: str,
     timeout_seconds: int,
 ) -> datetime | None:
     response = session.get(
-        FEED_URL,
+        feed_url(dataset_id),
         params={
             "$select": "timecreate",
             "$where": f"selfinitiated = 'N' AND {_material_call_clause()}",
@@ -217,6 +271,33 @@ def _fetch_range_rows(
     end_date: date,
     timeout_seconds: int,
 ) -> list[dict]:
+    """Fetch [start_date, end_date), newest first, from each year's own dataset."""
+    rows: list[dict] = []
+    last_year = (end_date - timedelta(days=1)).year
+    for year in range(last_year, start_date.year - 1, -1):
+        dataset_id = dataset_id_for_year(session, year, timeout_seconds=timeout_seconds)
+        if dataset_id is None:
+            continue
+        rows.extend(
+            _fetch_dataset_rows(
+                session,
+                dataset_id=dataset_id,
+                start_date=max(start_date, date(year, 1, 1)),
+                end_date=min(end_date, date(year + 1, 1, 1)),
+                timeout_seconds=timeout_seconds,
+            )
+        )
+    return rows
+
+
+def _fetch_dataset_rows(
+    session: requests.Session,
+    *,
+    dataset_id: str,
+    start_date: date,
+    end_date: date,
+    timeout_seconds: int,
+) -> list[dict]:
     """Fetch [start_date, end_date) with pagination from the official Socrata API."""
     date_clause = (
         f"timecreate >= '{start_date.isoformat()}T00:00:00' AND "
@@ -230,7 +311,7 @@ def _fetch_range_rows(
     offset = 0
     while True:
         response = session.get(
-            FEED_URL,
+            feed_url(dataset_id),
             params={
                 "$select": FIELDS,
                 "$where": where,
@@ -265,11 +346,27 @@ def _normalize_rows(rows: list[dict], *, latest_date: date | None) -> list[dict]
     return incidents
 
 
-def scrape(*, user_agent: str, timeout_seconds: int = 30) -> tuple[list[dict], str | None]:
+def scrape(
+    *,
+    user_agent: str,
+    timeout_seconds: int = 30,
+    now: datetime | None = None,
+) -> tuple[list[dict], str | None]:
     """Fetch the two newest published dates of citizen-initiated NOPD calls."""
     session = _session(user_agent=user_agent)
+    this_year = (now or datetime.now(timezone.utc)).astimezone(CENTRAL_TZ).year
 
-    latest_dt = _latest_published_datetime(session, timeout_seconds=timeout_seconds)
+    # In the first days of January the new dataset is missing or still empty,
+    # and the newest calls are in last year's.
+    latest_dt = None
+    for year in (this_year, this_year - 1):
+        dataset_id = dataset_id_for_year(session, year, timeout_seconds=timeout_seconds)
+        if dataset_id is not None:
+            latest_dt = _latest_published_datetime(
+                session, dataset_id=dataset_id, timeout_seconds=timeout_seconds
+            )
+        if latest_dt is not None:
+            break
     if latest_dt is None:
         return [], None
     latest_date = latest_dt.date()
@@ -287,3 +384,19 @@ def scrape(*, user_agent: str, timeout_seconds: int = 30) -> tuple[list[dict], s
         f"{latest_date.day}, {latest_date.year}"
     )
     return incidents, refreshed_at
+
+
+def scrape_days(days: list[date], *, user_agent: str, timeout_seconds: int = 30) -> list[dict]:
+    """Fetch whole past dates, as closed calls."""
+    session = _session(user_agent=user_agent)
+    rows: list[dict] = []
+    for day in days:
+        rows.extend(
+            _fetch_range_rows(
+                session,
+                start_date=day,
+                end_date=day + timedelta(days=1),
+                timeout_seconds=timeout_seconds,
+            )
+        )
+    return _normalize_rows(rows, latest_date=None)

@@ -24,11 +24,11 @@ Current sources include:
 - [Caddo Parish 911 Communications District](https://ias.ecc.caddo911.com/All_ActiveEvents.aspx)
 - [City of Baton Rouge traffic incidents](https://city.brla.gov/traffic/incidents.asp)
 - [Lafayette Parish traffic feed](https://lafayette911.org/wp-json/traffic-feed/v1/data)
-- [City of New Orleans / NOPD Calls for Service](https://data.nola.gov/resource/es9j-6y5d.json)
+- [City of New Orleans / NOPD Calls for Service](https://data.nola.gov/browse?q=calls+for+service&sortBy=newest)
 - [Lake Charles Police-to-Citizen closed calls](https://lakecharles.policetocitizen.com/cadcalls) — LCPD traffic, crime-related and service calls; 24-hour publication delay.
 - [Sulphur Police-to-Citizen closed calls](https://sulphur.policetocitizen.com/cadcalls) — Sulphur PD calls in Sulphur and Westlake; 24-hour publication delay.
 
-New Orleans information is published as a delayed daily record rather than a live feed. Source agencies may update, reclassify, delay, or remove records. Some locations are approximate, generalized, or unavailable.
+New Orleans information is published as a delayed daily record rather than a live feed. The city starts a new dataset each January; the collector finds it by name in the Data.NOLA catalog, and also fills in days the city posted late. Source agencies may update, reclassify, delay, or remove records. Some locations are approximate, generalized, or unavailable.
 
 The Caddo, Baton Rouge, Lafayette, and New Orleans coverage URLs open directly in map view with that source selected, including on mobile. A small dismissible card explains the feed; its expandable details retain the original coverage article. Each URL keeps its own canonical metadata and structured data. Opening a coverage page does not overwrite the visitor's saved map/list preference.
 

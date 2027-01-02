@@ -156,9 +156,9 @@ def _year_where(year: int, *, last_item: str | None = None) -> str:
     return where
 
 
-def _source_row_count(session, *, year: int, timeout_seconds: int) -> int:
+def _source_row_count(session, *, dataset_id: str, year: int, timeout_seconds: int) -> int:
     response = session.get(
-        neworleans.FEED_URL,
+        neworleans.feed_url(dataset_id),
         params={"$select": "count(*) as count", "$where": _year_where(year)},
         timeout=timeout_seconds,
     )
@@ -170,13 +170,14 @@ def _source_row_count(session, *, year: int, timeout_seconds: int) -> int:
 def _fetch_page(
     session,
     *,
+    dataset_id: str,
     year: int,
     last_item: str | None,
     page_size: int,
     timeout_seconds: int,
 ) -> list[dict]:
     response = session.get(
-        neworleans.FEED_URL,
+        neworleans.feed_url(dataset_id),
         params={
             "$select": RAW_FIELDS,
             "$where": _year_where(year, last_item=last_item),
@@ -211,7 +212,10 @@ def mirror_year(
 
     emit = progress or (lambda _message: None)
     session = neworleans._session(user_agent=user_agent)
-    source_count = _source_row_count(session, year=year, timeout_seconds=timeout_seconds)
+    dataset_id = neworleans.dataset_id_for_year(session, year, timeout_seconds=timeout_seconds)
+    if dataset_id is None:
+        raise ValueError(f"Data.NOLA has no public Calls for Service dataset for {year}")
+    source_count = _source_row_count(session, dataset_id=dataset_id, year=year, timeout_seconds=timeout_seconds)
     conn = _connect(db_path)
     _init_schema(conn)
     started_at = datetime.now(timezone.utc).isoformat()
@@ -220,7 +224,7 @@ def mirror_year(
         INSERT INTO sync_runs(dataset_id, dataset_year, started_at, status, source_row_count)
         VALUES (?, ?, ?, 'running', ?)
         """,
-        (neworleans.DATASET_ID, year, started_at, source_count),
+        (dataset_id, year, started_at, source_count),
     )
     run_id = int(cursor.lastrowid)
     conn.commit()
@@ -236,6 +240,7 @@ def mirror_year(
         while True:
             page = _fetch_page(
                 session,
+                dataset_id=dataset_id,
                 year=year,
                 last_item=last_item,
                 page_size=page_size,
@@ -252,7 +257,7 @@ def mirror_year(
                 latitude, longitude = _coordinates(row)
                 existing_current = conn.execute(
                     "SELECT version_id FROM current_calls WHERE dataset_id = ? AND nopd_item = ?",
-                    (neworleans.DATASET_ID, item_id),
+                    (dataset_id, item_id),
                 ).fetchone()
 
                 inserted = conn.execute(
@@ -266,7 +271,7 @@ def mirror_year(
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        neworleans.DATASET_ID,
+                        dataset_id,
                         year,
                         item_id,
                         payload_hash,
@@ -298,7 +303,7 @@ def mirror_year(
                     SELECT id FROM call_versions
                     WHERE dataset_id = ? AND nopd_item = ? AND payload_hash = ?
                     """,
-                    (neworleans.DATASET_ID, item_id, payload_hash),
+                    (dataset_id, item_id, payload_hash),
                 ).fetchone()
                 version_id = int(version_row["id"])
                 if existing_current is None:
@@ -315,7 +320,7 @@ def mirror_year(
                         version_id = excluded.version_id,
                         last_seen_run_id = excluded.last_seen_run_id
                     """,
-                    (neworleans.DATASET_ID, item_id, version_id, run_id, run_id),
+                    (dataset_id, item_id, version_id, run_id, run_id),
                 )
                 observed += 1
 
@@ -357,11 +362,11 @@ def mirror_year(
         quick_check = conn.execute("PRAGMA quick_check").fetchone()[0]
         current_count = conn.execute(
             "SELECT COUNT(*) FROM current_calls WHERE dataset_id = ?",
-            (neworleans.DATASET_ID,),
+            (dataset_id,),
         ).fetchone()[0]
         version_count = conn.execute(
             "SELECT COUNT(*) FROM call_versions WHERE dataset_id = ?",
-            (neworleans.DATASET_ID,),
+            (dataset_id,),
         ).fetchone()[0]
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return {
