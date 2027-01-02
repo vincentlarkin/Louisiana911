@@ -56,7 +56,8 @@ class NewOrleansArchiveTests(unittest.TestCase):
             "typetext": "AGGRAVATED BURGLARY",
         }
 
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory() as temp_dir, \
+             patch.dict(neworleans_archive.neworleans._dataset_ids, {2026: "es9j-6y5d"}):
             db_path = os.path.join(temp_dir, "neworleans_calls_2026.db")
             with patch.object(
                 neworleans_archive.neworleans,

@@ -3976,6 +3976,8 @@ def _collect_source(source_name: str, scraper) -> None:
             f"incidents ({active_count} latest) from {source_name}"
         )
         _record_source_health(source_name, None)
+        if source_name == 'neworleans':
+            _fill_neworleans_gaps(incidents)
         return
     log(f"[{datetime.now().strftime('%H:%M:%S')}] No incidents found or scraping failed for {source_name}")
     # None means the request failed or the page was unrecognized. An empty list
@@ -3984,6 +3986,60 @@ def _collect_source(source_name: str, scraper) -> None:
         source_name,
         'Feed request failed or the page was unrecognized' if incidents is None else None,
     )
+
+
+# Each New Orleans read covers only the two newest days, so days the city posts
+# late, several at once, would be skipped. This is how far back to look for them.
+NEWORLEANS_GAP_DAYS = 60
+_neworleans_gaps_checked_through = None
+
+
+def _neworleans_missing_days(newest) -> list:
+    """Dates before ``newest`` with no stored New Orleans calls.
+
+    Days before the first stored call are left out, so a new database does not
+    import two months of history.
+    """
+    days = [newest - timedelta(days=back) for back in range(NEWORLEANS_GAP_DAYS, 0, -1)]
+    paths = _report_db_paths(sorted({day.strftime('%Y-%m') for day in days}))
+    stored = set()
+    for path in paths:
+        conn = db_connect() if path == DB_PATH else _archive_db_connect(path)
+        try:
+            if not _incidents_table_has_source_column(conn.cursor()):
+                continue
+            for day in days:
+                if day not in stored and conn.execute(
+                    "SELECT 1 FROM incidents WHERE source = 'neworleans' "
+                    'AND first_seen >= ? AND first_seen < ? LIMIT 1',
+                    _central_date_bounds_utc(day.isoformat()),
+                ).fetchone():
+                    stored.add(day)
+        finally:
+            conn.close()
+    return [day for day in days if stored and day > min(stored) and day not in stored]
+
+
+def _fill_neworleans_gaps(incidents: list[dict]) -> None:
+    """Import skipped New Orleans days, once for each newly posted day.
+
+    The newest calls are already stored, so a failure here is logged and tried
+    again on the next read instead of marking the feed as down.
+    """
+    global _neworleans_gaps_checked_through
+    try:
+        newest = _to_central(_parse_iso_datetime(max(call['occurred_at'] for call in incidents))).date()
+        if newest == _neworleans_gaps_checked_through:
+            return
+        missing = _neworleans_missing_days(newest)
+        if missing:
+            calls = neworleans_source.scrape_days(missing, user_agent=SCRAPER_USER_AGENT)
+            process_incidents(calls, source='neworleans', deactivate_missing=False)
+            log(f"[NOLA] Filled in {len(calls)} call(s) from {len(missing)} skipped day(s): "
+                + ', '.join(day.isoformat() for day in missing))
+        _neworleans_gaps_checked_through = newest
+    except Exception as error:
+        log(f"[NOLA] Could not fill in skipped days: {type(error).__name__}: {error}")
 
 
 def _record_source_health(source_name: str, error: str | None) -> None:
@@ -4237,15 +4293,16 @@ REPORT_NEARBY_DAYS = (30, 90, 365, 0)  # 0 = everything on record
 REPORT_NEARBY_LIST_LIMIT = 100
 REPORT_NEARBY_POINT_LIMIT = 1500
 REPORT_CACHE_TTL_SECONDS = 120
+REPORT_FINISHED_MONTH_TTL_SECONDS = 24 * 60 * 60
 _report_cache: dict[tuple, tuple[float, dict]] = {}
 _report_cache_lock = Lock()
 _report_geocode_cache: dict[str, list[dict]] = {}
 
 
-def _report_cache_get(key: tuple, ttl: float | None) -> dict | None:
+def _report_cache_get(key: tuple, ttl: float) -> dict | None:
     with _report_cache_lock:
         hit = _report_cache.get(key)
-    if hit and (ttl is None or time.monotonic() - hit[0] <= ttl):
+    if hit and time.monotonic() - hit[0] <= ttl:
         return hit[1]
     return None
 
@@ -5042,8 +5099,9 @@ def get_report_summary():
         return jsonify({'error': 'No records for that month.', 'months': months}), 404
 
     current_month = datetime.now(CENTRAL_TZ).strftime('%Y-%m')
-    # Finished months never change; the current month refreshes every few minutes.
-    ttl = REPORT_CACHE_TTL_SECONDS if month >= _previous_month(current_month) else None
+    # The current month refreshes every few minutes. Finished months only change
+    # when a skipped New Orleans day is filled in.
+    ttl = REPORT_CACHE_TTL_SECONDS if month >= _previous_month(current_month) else REPORT_FINISHED_MONTH_TTL_SECONDS
     summary = _report_cache_get(('summary', month), ttl)
     if summary is None:
         summary = _build_parish_summary(month)
